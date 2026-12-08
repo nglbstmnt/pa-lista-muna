@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { peso, toYMD, parseLocal } from "@/lib/format";
 import { cardHint, cardLabel } from "@/lib/money";
 import { PdfPasswordError, openPdf, pdfToText } from "@/lib/pdf";
-import { csvToText, parseSoa } from "@/lib/soa-parser";
-import type { Card, Expense, ReviewRow, SoaMeta, SoaTransaction } from "@/lib/types";
+import { ocrImages } from "@/lib/ocr";
+import { csvToText, parseScreenshotText, parseSoa } from "@/lib/soa-parser";
+import type { Card, Expense, ReviewRow, SoaMeta, SoaResult, SoaTransaction } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Dropdown } from "../ui/Dropdown";
@@ -31,7 +32,7 @@ export interface SoaSaveRequest {
 
 interface Props {
   open: boolean;
-  initialFile: File | null;
+  initialFiles: File[];
   cards: Card[];
   expenses: Expense[];
   saving: boolean;
@@ -57,8 +58,11 @@ function cardFromMeta(m: SoaMeta): Partial<Card> {
   };
 }
 
-/** Upload → (password) → read on this device with rules → review & edit → save. Free; nothing leaves the browser. */
-export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, onClose, onSave, onSaved }: Props) {
+/**
+ * Upload a SOA (PDF/CSV) or screenshots → (password) → read on this device (rules; OCR for
+ * screenshots) → review & edit → save. Free; files never leave the browser.
+ */
+export function SoaUploadDialog({ open, initialFiles, cards, expenses, saving, onClose, onSave, onSaved }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: "pick" });
   const [meta, setMeta] = useState<SoaMeta>(emptyMeta);
   const [rows, setRows] = useState<ReviewRow[]>([]);
@@ -66,6 +70,7 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
   const [saveError, setSaveError] = useState("");
   const run = useRef(0);
   const file = useRef<File | null>(null);
+  const source = useRef("SOA");
   const buffer = useRef<ArrayBuffer | null>(null);
 
   const isDupe = (r: SoaTransaction, cardId: string) =>
@@ -95,13 +100,17 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
       return;
     }
     reset();
-    if (initialFile) start(initialFile);
+    if (initialFiles.length) start(initialFiles);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialFile]);
+  }, [open, initialFiles]);
 
-  async function start(f: File) {
+  async function start(files: File[]) {
     const id = ++run.current;
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (images.length) return readImages(id, images);
+    const f = files[0];
     file.current = f;
+    source.current = `SOA ${f.name}`;
     try {
       buffer.current = await f.arrayBuffer();
     } catch {
@@ -112,9 +121,32 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
     const raw = new TextDecoder().decode(buffer.current);
     if (name.endsWith(".csv")) return analyze(id, csvToText(raw));
     if (name.endsWith(".txt")) return analyze(id, raw);
-    if (f.type.startsWith("image/"))
-      return setStage({ kind: "error", message: "Hindi pa kaya ang larawan sa free mode. I-download ang PDF na SOA mula sa email o app ng bangko." });
-    setStage({ kind: "error", message: "PDF o CSV lang ang kaya ko." });
+    setStage({ kind: "error", message: "PDF, CSV o screenshot (PNG/JPG) lang ang kaya ko." });
+  }
+
+  /** Screenshots: OCR each image in the browser, then read the rows. */
+  async function readImages(id: number, images: File[]) {
+    file.current = images[0];
+    source.current = images.length > 1 ? `Screenshots (${images.length})` : `Screenshot ${images[0].name}`;
+    setStage({ kind: "working", title: "Inihahanda ang screenshot reader…" });
+    try {
+      const texts = await ocrImages(images, (i, total, progress, loading) => {
+        if (id !== run.current) return;
+        setStage({
+          kind: "working",
+          title: loading ? "Dina-download ang screenshot reader (unang beses lang)…" : `Binabasa ang screenshot ${i + 1} of ${total}…`,
+          detail: `${Math.round(progress * 100)}%`,
+        });
+      });
+      if (id !== run.current) return;
+      // A screenshot of a printed SOA reads best with the statement rules; app lists with the screenshot rules.
+      const asSoa = parseSoa(texts.join("\n"));
+      const asList = parseScreenshotText(texts.join("\n"));
+      const result: SoaResult = asList.length > asSoa.transactions.length ? { meta: asSoa.meta, transactions: asList } : asSoa;
+      review0(id, result, "Wala akong nabasang transaction sa screenshot. Siguraduhing kita at malinaw ang petsa, pangalan at halaga, o ilista nang mano-mano.");
+    } catch (err) {
+      if (id === run.current) setStage({ kind: "error", message: err instanceof Error ? err.message : "Hindi mabasa ang screenshot." });
+    }
   }
 
   async function readPdf(id: number, password?: string) {
@@ -135,14 +167,18 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
   }
 
   function analyze(id: number, text: string) {
+    review0(
+      id,
+      parseSoa(text),
+      "Wala akong nakitang transaction sa file na ito. Baka iba ang ayos ng SOA ng bangko mo — ilista muna nang mano-mano, at sabihan ako para maidagdag ang format.",
+    );
+  }
+
+  /** Shows the review table for a parse result, or an error when nothing was found. */
+  function review0(id: number, result: SoaResult, emptyMessage: string) {
     if (id !== run.current) return;
-    setStage({ kind: "working", title: "Binabasa ang SOA…" });
-    const { meta: merged, transactions: tx } = parseSoa(text);
-    if (!tx.length)
-      return setStage({
-        kind: "error",
-        message: "Wala akong nakitang transaction sa file na ito. Baka iba ang ayos ng SOA ng bangko mo — ilista muna nang mano-mano, at sabihan ako para maidagdag ang format.",
-      });
+    const { meta: merged, transactions: tx } = result;
+    if (!tx.length) return setStage({ kind: "error", message: emptyMessage });
 
     const match = merged.last4 ? cards.find((c) => c.last4 === merged.last4) : undefined;
     const cardId = match ? match.id : merged.last4 || merged.bank || !cards.length ? NEW : cards[0].id;
@@ -160,7 +196,7 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
   async function save() {
     if (!chosen.length) return setSaveError("Walang napiling linya.");
     setSaveError("");
-    const source = `SOA ${file.current?.name ?? ""}`.slice(0, 80);
+    const src = source.current.slice(0, 80);
     const added = new Date().toISOString();
     try {
       const cardId = await onSave({
@@ -171,7 +207,7 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
           category: r.category,
           amount: r.amount,
           status: "Unpaid",
-          source,
+          source: src,
           notes: r.type !== "charge" ? r.type : "",
           added,
         })),
@@ -205,12 +241,12 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
     ) : undefined;
 
   return (
-    <Dialog open={open} onClose={onClose} title="I-upload ang SOA" wide={stage.kind === "review"} footer={footer}>
+    <Dialog open={open} onClose={onClose} title="I-upload ang SOA o screenshot" wide={stage.kind === "review"} footer={footer}>
       {stage.kind === "pick" && (
         <>
-          <Dropzone onFile={start} />
+          <Dropzone onFiles={start} />
           <Hint>
-            Libre at pribado: sa browser mo lang binabasa ang SOA, walang ipinapadala kahit saan. Walang naise-save hangga’t hindi mo pinipindot ang “Ilista”.
+            Libre at pribado: sa browser mo lang binabasa ang SOA at screenshot, walang ipinapadala kahit saan. (Sa unang screenshot, ida-download muna ang libreng reader, mga 10 MB.) Walang naise-save hangga’t hindi mo pinipindot ang “Ilista”.
           </Hint>
         </>
       )}

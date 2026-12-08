@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
-export const SOA_ACCEPT = ".pdf,.csv,.txt";
+export const SOA_ACCEPT = ".pdf,.csv,.txt,image/png,image/jpeg,image/webp";
 
-export function Dropzone({ onFile }: { onFile: (f: File) => void }) {
+export function Dropzone({ onFiles }: { onFiles: (files: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   return (
@@ -21,26 +21,29 @@ export function Dropzone({ onFile }: { onFile: (f: File) => void }) {
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          const f = e.dataTransfer.files[0];
-          if (f) onFile(f);
+          const files = Array.from(e.dataTransfer.files);
+          if (files.length) onFiles(files);
         }}
         className={cn(
           "rounded-[18px] border-[2.5px] border-dashed border-tinta p-7 text-center transition",
           over ? "bg-tindahan/30" : "bg-white hover:bg-tindahan/10",
         )}
       >
-        <span className="block font-display text-[22px] font-bold">Ilagay dito ang SOA mo</span>
-        <span className="mt-1.5 block text-sm text-muted">PDF galing sa bangko (kahit may password) o CSV. Pindutin para pumili.</span>
+        <span className="block font-display text-[22px] font-bold">Ilagay dito ang SOA o screenshot</span>
+        <span className="mt-1.5 block text-sm text-muted">
+          PDF galing sa bangko (kahit may password), CSV, o mga screenshot ng transaction list. Puwedeng ilang screenshot nang sabay. Pindutin para pumili.
+        </span>
       </button>
       <input
         ref={input}
         type="file"
         accept={SOA_ACCEPT}
+        multiple
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (f) onFile(f);
+          if (files.length) onFiles(files);
         }}
       />
     </>

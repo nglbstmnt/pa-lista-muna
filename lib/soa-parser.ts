@@ -254,3 +254,139 @@ export function parseSoa(text: string): SoaResult {
 
   return { meta, transactions };
 }
+
+/* ---------------- screenshots (OCR text from bank / e-wallet apps) ---------------- */
+
+const DATE_ANYWHERE = new RegExp(
+  [
+    "\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b",
+    "\\b\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?\\b",
+    `\\b${MON}\\s+\\d{1,2}(?:,?\\s+\\d{4})?\\b`,
+    `\\b\\d{1,2}[\\s-]+${MON}(?:[\\s-]+\\d{2,4})?\\b`,
+  ].join("|"),
+  "i",
+);
+const RELATIVE_DAY = /\b(TODAY|YESTERDAY|NGAYON|KAHAPON)\b/i;
+/** An amount anywhere in a line: ₱1,234.56 · PHP 1,234.56 · -1,234.56 · +500.00 · 1,234.56 CR */
+const AMOUNT_ANYWHERE = /([+\-–−])?\s*(?:PHP|P|₱)?\s*(\d{1,3}(?:[,\s]\d{3})*|\d+)[.,](\d{2})(?!\d)\s*(CR|DR)?/gi;
+const TIME_ONLY = /\b\d{1,2}:\d{2}(?::\d{2})?\s*(AM|PM)?\b/gi;
+const SCREEN_SKIP =
+  /\bBALANCE\b|\bAVAILABLE\b|\bTOTAL\b|\bCREDIT\s+LIMIT\b|\bMINIMUM\b|\bDUE\s+DATE\b|\bSTATEMENT\b|\bTRANSACTIONS?\b$|\bHISTORY\b|\bSEE\s+ALL\b|\bFILTER\b|\bSEARCH\b|\bPENDING\b$/i;
+
+function readDateToken(token: string, today: Date): PartialDate | null {
+  const rel = token.match(RELATIVE_DAY);
+  if (rel) {
+    const d = new Date(today);
+    if (/YESTERDAY|KAHAPON/i.test(rel[1])) d.setDate(d.getDate() - 1);
+    return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() };
+  }
+  const hit = takeDates(token);
+  return hit ? hit.date : null;
+}
+
+interface ScreenLine {
+  date: PartialDate | null;
+  amount: { value: number; sign: "+" | "-" | ""; cr: boolean } | null;
+  text: string;
+}
+
+function readScreenLine(raw: string, today: Date): ScreenLine {
+  let line = raw.replace(/\s+/g, " ").replace(TIME_ONLY, " ").trim();
+  let date: PartialDate | null = null;
+  const rel = line.match(RELATIVE_DAY);
+  const dm = rel ?? line.match(DATE_ANYWHERE);
+  if (dm) {
+    date = readDateToken(dm[0], today);
+    if (date) line = line.replace(dm[0], " ");
+  }
+  // Use the right-most amount on the line (apps put the amount on the right).
+  let amount: ScreenLine["amount"] = null;
+  let last: RegExpExecArray | null = null;
+  let m: RegExpExecArray | null;
+  AMOUNT_ANYWHERE.lastIndex = 0;
+  while ((m = AMOUNT_ANYWHERE.exec(line))) last = m;
+  if (last) {
+    const sign = last[1] === "+" ? "+" : last[1] ? "-" : "";
+    amount = { value: parseFloat(`${last[2].replace(/[,\s]/g, "")}.${last[3]}`), sign, cr: /^CR$/i.test(last[4] ?? "") };
+    line = line.slice(0, last.index) + " " + line.slice(last.index + last[0].length);
+  }
+  const text = cleanDescription(line.replace(/[|•·»>]+/g, " "));
+  return { date, amount, text: /[A-Za-z]{2,}/.test(text) ? text : "" };
+}
+
+/**
+ * Reads transactions from OCR text of app screenshots, where a merchant, its amount and its
+ * date can sit on one line or across two or three lines, and a date can be a header above a
+ * group of transactions ("Dec 10", "Today"). The user reviews everything afterwards.
+ */
+export function parseScreenshotText(text: string, today: Date = new Date()): SoaTransaction[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => readScreenLine(l, today))
+    .filter((l) => l.date || l.amount || l.text);
+
+  // Do dates come before their transactions (headers) or after them (subtitle under merchant)?
+  const firstDate = lines.findIndex((l) => l.date && !l.amount);
+  const firstAmount = lines.findIndex((l) => l.amount);
+  const datesFirst = firstDate !== -1 && (firstAmount === -1 || firstDate <= firstAmount);
+  // Only treat "+" as money in if the list also uses "-" (bank-app style), else signs are ambiguous.
+  const usesBothSigns = lines.some((l) => l.amount?.sign === "+") && lines.some((l) => l.amount?.sign === "-");
+
+  const out: SoaTransaction[] = [];
+  let currentDate: PartialDate | null = null;
+  let lastText = "";
+  let pending: { desc: string; amount: NonNullable<ScreenLine["amount"]>; date: PartialDate | null } | null = null;
+
+  const emit = (p: NonNullable<typeof pending>, date: PartialDate | null) => {
+    const d = date ?? currentDate;
+    if (!d || !p.desc || SCREEN_SKIP.test(p.desc) || p.amount.value === 0) return;
+    let y = d.y ?? today.getFullYear();
+    const candidate = new Date(y, d.m - 1, d.d);
+    if (!d.y && candidate > today) y -= 1; // "Dec 28" seen in January = last year
+    const credit = p.amount.cr || (usesBothSigns && p.amount.sign === "+");
+    const type = txType(p.desc, credit);
+    const negative = type === "payment" || type === "credit";
+    out.push({
+      date: `${y}-${pad(d.m)}-${pad(d.d)}`,
+      description: p.desc,
+      amount: Math.round((negative ? -p.amount.value : p.amount.value) * 100) / 100,
+      type,
+      category: categorize(p.desc, type),
+    });
+  };
+
+  for (const l of lines) {
+    const pureDate = l.date && !l.amount && !l.text;
+    if (pending && !datesFirst && pureDate) {
+      emit(pending, l.date);
+      pending = null;
+      continue;
+    }
+    if (pending) {
+      emit(pending, pending.date);
+      pending = null;
+    }
+    if (l.date && (datesFirst || !l.amount)) currentDate = l.date;
+    if (l.amount) {
+      const desc = l.text || lastText;
+      pending = { desc, amount: l.amount, date: l.amount && l.date ? l.date : null };
+      lastText = "";
+      if (datesFirst || l.date) {
+        emit(pending, pending.date);
+        pending = null;
+      }
+    } else if (l.text) {
+      lastText = l.text;
+    }
+  }
+  if (pending) emit(pending, pending.date);
+
+  // Overlapping screenshots repeat lines; keep one of each.
+  const seen = new Set<string>();
+  return out.filter((t) => {
+    const k = `${t.date}|${t.description}|${t.amount}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}

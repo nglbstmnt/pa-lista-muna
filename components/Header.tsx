@@ -43,7 +43,7 @@ export function Header({ user, connection, statusLabel, busy, onRefresh, onUploa
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
             </svg>
-            I-upload ang SOA
+            I-upload
           </Button>
           <Button className="bg-papel" onClick={onAdd} disabled={busy}>
             + Ilista

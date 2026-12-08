@@ -59,11 +59,14 @@ That's enough for local testing: Neon provides shared Google credentials in deve
 
 Add `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `ALLOWED_EMAILS` in **Vercel → Settings → Environment Variables** too.
 
-### 4. SOA reading (free, no setup)
+### 4. SOA and screenshot reading (free, no setup)
 
-SOAs are read by a rule-based parser in your browser (`lib/soa-parser.ts`): it looks for lines that start with a date and end with an amount, and reads the statement date, due date, amounts due, card's last 4 digits and bank from the header. Nothing is uploaded and there's no API cost. It works with text PDFs from the bank (including password-protected ones) and CSV exports. Scanned images aren't supported; add those expenses by hand.
+Everything is read in your browser, so nothing is uploaded and there's no API cost.
 
-If your bank's SOA comes out with missing lines, its layout needs a rule added in `lib/soa-parser.ts`.
+- **SOA PDF / CSV:** a rule-based parser (`lib/soa-parser.ts` → `parseSoa`) finds lines that start with a date and end with an amount, and reads the statement date, due date, amounts due, the card's last 4 digits and the bank from the header. Password-protected PDFs work (the password stays in the browser).
+- **Screenshots of a transaction list** (bank or e-wallet app, PNG/JPG; you can pick several at once): [Tesseract.js](https://github.com/naptha/tesseract.js), a free open-source OCR engine, reads the text in the browser (`lib/ocr.ts`), then `parseScreenshotText` turns it into transactions. It handles date headers ("Today", "Dec 7"), dates under each merchant, ₱/PHP amounts, `+`/`CR` refunds, and overlapping screenshots. The OCR engine (~10 MB) downloads from the jsDelivr CDN the first time and is cached after that.
+
+You always review and edit the lines before they're saved. If a bank's layout comes out with missing lines, it needs a rule added in `lib/soa-parser.ts`.
 
 ### 5. Run
 
@@ -82,7 +85,7 @@ Open <http://localhost:3000>. (On Safari, run `npm run dev -- --experimental-htt
 | Sign-in | Google via Neon Auth (Managed Better Auth); user accounts are stored in your Neon project. Every page except `/login` needs a session, and every API route checks it again (plus `ALLOWED_EMAILS`). |
 | Data | Neon Postgres. `cards` and `expenses` both carry `user_id` (your Google account id), and every query filters by it, so each account only sees its own lista. Deleting a card keeps its expenses as "Walang card". |
 | Card summary | Unpaid balance, % of limit, spend this cycle (since the last statement day), next due date. Over the limit → **BAWAL UTANG** stamp. |
-| SOA upload | PDF (password-protected is fine) or CSV → read on your device by `lib/soa-parser.ts` (free, nothing uploaded) → you review, edit and tick lines → saved. Lines with the same date and amount on that card are flagged "Nasa lista na". Payments/refunds start unticked. If the card is new, it is created from the SOA details in the same save. |
+| SOA / screenshot upload | PDF (password-protected is fine), CSV, or screenshots (OCR with Tesseract.js) → read on your device by `lib/soa-parser.ts` (free, nothing uploaded) → you review, edit and tick lines → saved. Lines with the same date and amount on that card are flagged "Nasa lista na". Payments/refunds start unticked. If the card is new, it is created from the SOA details in the same save. |
 | Amounts | Positive = charge, negative = payment/refund. "Bayad na lahat" marks every unpaid line of a card as Paid. |
 
 ### Project layout
@@ -109,7 +112,8 @@ lib/
   auth/server.ts, client.ts, session.ts   Neon Auth (server + browser) and the allowlist check
   db/schema.ts, db/index.ts   Drizzle schema + Neon client (auto-creates tables)
   repo.ts                     all queries, scoped by user
-  soa-parser.ts               free SOA reader (dates + amounts + categories)
+  soa-parser.ts               free SOA + screenshot reader (dates + amounts + categories)
+  ocr.ts                      in-browser OCR for screenshots (Tesseract.js from CDN)
   types, format, money, validate, api, pdf, route-utils
 ```
 

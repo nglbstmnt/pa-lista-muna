@@ -29,7 +29,7 @@ export function Dashboard({ user }: { user: SessionUser }) {
   const [filters, setFilters] = useState<Filters>({ month: monthKey(today()), card: "all", category: "all", query: "" });
   const [expenseDlg, setExpenseDlg] = useState<{ open: boolean; expense: Expense | null }>({ open: false, expense: null });
   const [cardDlg, setCardDlg] = useState<{ open: boolean; card: Card | null }>({ open: false, card: null });
-  const [soaDlg, setSoaDlg] = useState<{ open: boolean; file: File | null }>({ open: false, file: null });
+  const [soaDlg, setSoaDlg] = useState<{ open: boolean; files: File[] }>({ open: false, files: [] });
 
   const ready = !pl.setup && !pl.loading;
   const connected = !pl.setup;
@@ -99,7 +99,7 @@ export function Dashboard({ user }: { user: SessionUser }) {
         statusLabel={pl.loading ? "Kinukuha ang lista…" : connected ? `${pl.expenses.length} linya · ${pl.cards.length} card` : "Hindi konektado"}
         busy={pl.saving}
         onRefresh={pl.refresh}
-        onUpload={() => !needDb() && setSoaDlg({ open: true, file: null })}
+        onUpload={() => !needDb() && setSoaDlg({ open: true, files: [] })}
         onAdd={() => !needDb() && setExpenseDlg({ open: true, expense: null })}
       />
 
@@ -131,7 +131,7 @@ export function Dashboard({ user }: { user: SessionUser }) {
             />
           </div>
           <aside className="flex flex-col gap-4 lg:mt-[86px]">
-            <UploadTile onOpen={(file) => !needDb() && setSoaDlg({ open: true, file: file ?? null })} />
+            <UploadTile onOpen={(files) => !needDb() && setSoaDlg({ open: true, files: files ?? [] })} />
             <CategoryTally month={tallyMonth} totals={totals} />
           </aside>
         </section>
@@ -165,18 +165,18 @@ export function Dashboard({ user }: { user: SessionUser }) {
 
       <SoaUploadDialog
         open={soaDlg.open}
-        initialFile={soaDlg.file}
+        initialFiles={soaDlg.files}
         cards={pl.cards}
         expenses={pl.expenses}
         saving={pl.saving}
-        onClose={() => setSoaDlg({ open: false, file: null })}
+        onClose={() => setSoaDlg({ open: false, files: [] })}
         onSave={async ({ expenses, newCard }) => {
           const r = await pl.addExpenses(expenses, newCard);
           return r.cardId;
         }}
         onSaved={(cardId, monthsAdded) => {
           updateFilters({ card: cardId ?? "all", month: monthsAdded.length === 1 ? monthsAdded[0] : "all", category: "all", query: "" });
-          toast("Nailista ang mga linya mula sa SOA!", 4500);
+          toast("Nailista na ang mga transaction!", 4500);
         }}
       />
     </>
