@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePaLista } from "@/hooks/usePaLista";
+import { imagesFromDataTransfer } from "@/lib/clipboard";
 import { MONTHS } from "@/lib/constants";
 import { monthKey, peso, today } from "@/lib/format";
 import { cardLabel, cardStats, categoryTotals, filterExpenses } from "@/lib/money";
@@ -30,6 +31,19 @@ export function Dashboard({ user }: { user: SessionUser }) {
   const [expenseDlg, setExpenseDlg] = useState<{ open: boolean; expense: Expense | null }>({ open: false, expense: null });
   const [cardDlg, setCardDlg] = useState<{ open: boolean; card: Card | null }>({ open: false, card: null });
   const [soaDlg, setSoaDlg] = useState<{ open: boolean; files: File[] }>({ open: false, files: [] });
+
+  // Pasting a screenshot on the dashboard (no dialog open) opens the upload with it.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector("dialog[open]")) return; // an open dialog handles its own paste
+      const images = imagesFromDataTransfer(e.clipboardData);
+      if (!images.length || pl.setup) return;
+      e.preventDefault();
+      setSoaDlg({ open: true, files: images });
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [pl.setup]);
 
   const ready = !pl.setup && !pl.loading;
   const connected = !pl.setup;

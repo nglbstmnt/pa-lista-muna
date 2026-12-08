@@ -1,13 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { canReadClipboard, readClipboardImages } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
+import { Button } from "../ui/Button";
 
 export const SOA_ACCEPT = ".pdf,.csv,.txt,image/png,image/jpeg,image/webp";
 
-export function Dropzone({ onFiles }: { onFiles: (files: File[]) => void }) {
+export function Dropzone({ onFiles, onError }: { onFiles: (files: File[]) => void; onError?: (message: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [pasteSupported] = useState(canReadClipboard);
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+  async function pasteFromClipboard() {
+    try {
+      onFiles(await readClipboardImages());
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : String(err));
+    }
+  }
   return (
     <>
       <button
@@ -34,6 +46,23 @@ export function Dropzone({ onFiles }: { onFiles: (files: File[]) => void }) {
           PDF galing sa bangko (kahit may password), CSV, o mga screenshot ng transaction list. Puwedeng ilang screenshot nang sabay. Pindutin para pumili.
         </span>
       </button>
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted">
+        <span>
+          o i-paste ang screenshot:{" "}
+          <kbd className="rounded-md border-[1.5px] border-tinta bg-white px-1.5 py-0.5 font-sans text-xs font-semibold text-tinta">{isMac ? "⌘" : "Ctrl"}</kbd>
+          {" + "}
+          <kbd className="rounded-md border-[1.5px] border-tinta bg-white px-1.5 py-0.5 font-sans text-xs font-semibold text-tinta">V</kbd>
+        </span>
+        {pasteSupported && (
+          <Button size="sm" variant="yellow" onClick={pasteFromClipboard}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="8" y="2" width="8" height="4" rx="1" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            </svg>
+            I-paste ang screenshot
+          </Button>
+        )}
+      </div>
       <input
         ref={input}
         type="file"

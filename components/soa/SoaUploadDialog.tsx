@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { peso, toYMD, parseLocal } from "@/lib/format";
 import { cardHint, cardLabel } from "@/lib/money";
 import { PdfPasswordError, openPdf, pdfToText } from "@/lib/pdf";
+import { imagesFromDataTransfer } from "@/lib/clipboard";
 import { ocrImages } from "@/lib/ocr";
 import { csvToText, parseScreenshotText, parseSoa } from "@/lib/soa-parser";
 import type { Card, Expense, ReviewRow, SoaMeta, SoaResult, SoaTransaction } from "@/lib/types";
@@ -14,6 +15,7 @@ import { Field, FormError, Hint } from "../ui/Field";
 import { Progress } from "../ui/Spinner";
 import { Dropzone } from "./Dropzone";
 import { PasswordPrompt } from "./PasswordPrompt";
+import { ScreenshotTray } from "./ScreenshotTray";
 import { SoaReviewTable } from "./SoaReviewTable";
 import { SoaSummary } from "./SoaSummary";
 
@@ -68,6 +70,8 @@ export function SoaUploadDialog({ open, initialFiles, cards, expenses, saving, o
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [target, setTarget] = useState<string>(NEW);
   const [saveError, setSaveError] = useState("");
+  const [tray, setTray] = useState<File[]>([]);
+  const [pickError, setPickError] = useState("");
   const run = useRef(0);
   const file = useRef<File | null>(null);
   const source = useRef("SOA");
@@ -91,7 +95,17 @@ export function SoaUploadDialog({ open, initialFiles, cards, expenses, saving, o
     setMeta(emptyMeta);
     setRows([]);
     setSaveError("");
+    setPickError("");
+    setTray([]);
     setStage({ kind: "pick" });
+  };
+
+  /** Screenshots wait in the tray (so several can be pasted one by one); a PDF or CSV is read right away. */
+  const addFiles = (files: File[]) => {
+    setPickError("");
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (images.length && images.length === files.length) setTray((t) => [...t, ...images].slice(0, 20));
+    else start(files.filter((f) => !f.type.startsWith("image/")));
   };
 
   useEffect(() => {
@@ -100,9 +114,23 @@ export function SoaUploadDialog({ open, initialFiles, cards, expenses, saving, o
       return;
     }
     reset();
-    if (initialFiles.length) start(initialFiles);
+    if (initialFiles.length) addFiles(initialFiles);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFiles]);
+
+  // Ctrl+V / ⌘V anywhere while choosing files adds the screenshot to the tray.
+  useEffect(() => {
+    if (!open || stage.kind !== "pick") return;
+    const onPaste = (e: ClipboardEvent) => {
+      const images = imagesFromDataTransfer(e.clipboardData);
+      if (!images.length) return;
+      e.preventDefault();
+      addFiles(images);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, stage.kind]);
 
   async function start(files: File[]) {
     const id = ++run.current;
@@ -244,7 +272,14 @@ export function SoaUploadDialog({ open, initialFiles, cards, expenses, saving, o
     <Dialog open={open} onClose={onClose} title="I-upload ang SOA o screenshot" wide={stage.kind === "review"} footer={footer}>
       {stage.kind === "pick" && (
         <>
-          <Dropzone onFiles={start} />
+          <Dropzone onFiles={addFiles} onError={setPickError} />
+          <FormError>{pickError}</FormError>
+          <ScreenshotTray
+            files={tray}
+            onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))}
+            onClear={() => setTray([])}
+            onRead={() => start(tray)}
+          />
           <Hint>
             Libre at pribado: sa browser mo lang binabasa ang SOA at screenshot, walang ipinapadala kahit saan. (Sa unang screenshot, ida-download muna ang libreng reader, mga 10 MB.) Walang naise-save hangga’t hindi mo pinipindot ang “Ilista”.
           </Hint>
