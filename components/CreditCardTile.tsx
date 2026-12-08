@@ -15,6 +15,17 @@ interface Props {
   onEdit: () => void;
 }
 
+/** ₱12,480.50 with the centavos set smaller, like a price tag. */
+function PesoAmount({ value }: { value: number }) {
+  const [whole, cents] = peso(value, true).split(".");
+  return (
+    <>
+      {whole}
+      <span className="text-[0.55em] tracking-normal">.{cents}</span>
+    </>
+  );
+}
+
 function DueChip({ stats }: { stats: CardStats }) {
   if (stats.balance <= 0) return <Chip>Bayad na</Chip>;
   if (stats.daysToDue == null) return null;
@@ -39,11 +50,11 @@ export function CreditCardTile({ card, stats, selected, onView, onMarkPaid, onEd
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="text-sm font-semibold">
+        <div className="min-w-0 text-sm font-semibold">
           <p className="font-display text-xl tracking-tight">{card.name || card.bank || "Card"}</p>
           <p className={over ? "text-muted" : "text-muted-light"}>
-            {card.bank && card.name ? `${card.bank} · ` : ""}
-            {card.last4 ? `•••• ${card.last4}` : ""}
+            {card.bank && card.name && <span className="whitespace-nowrap">{card.bank} · </span>}
+            {card.last4 && <span className="whitespace-nowrap">•••• {card.last4}</span>}
           </p>
         </div>
         <DueChip stats={stats} />
@@ -51,13 +62,19 @@ export function CreditCardTile({ card, stats, selected, onView, onMarkPaid, onEd
 
       <div>
         <p className={cn("text-[13px]", over ? "text-muted" : "text-muted-light")}>Utang sa card na ito</p>
-        <p className="font-display text-[clamp(34px,4vw,44px)] leading-none font-extrabold tracking-[-1.5px] whitespace-nowrap">{peso(stats.balance)}</p>
+        <p className="font-display text-[clamp(34px,4vw,44px)] leading-none font-extrabold tracking-[-1.5px] whitespace-nowrap">
+          <PesoAmount value={stats.balance} />
+        </p>
       </div>
 
       {stats.usedPct == null ? (
         <p className="text-[13px] text-muted-light">Ilagay ang credit limit para makita ang gamit</p>
       ) : (
-        <Meter value={stats.usedPct} tone={over ? "red" : "yellow"} track={over ? "light" : "dark"} />
+        // Over the limit, the stamp sits on the (full, red) bar so the amount above stays readable.
+        <div className={cn("relative", over && "py-3")}>
+          <Meter value={stats.usedPct} tone={over ? "red" : "yellow"} track={over ? "light" : "dark"} />
+          {over && <Stamp size="sm" className="absolute top-1/2 right-2 -translate-y-1/2" />}
+        </div>
       )}
 
       <div className={cn("flex flex-wrap justify-between gap-2.5 text-[13px]", over ? "text-muted" : "text-muted-light")}>
@@ -79,7 +96,6 @@ export function CreditCardTile({ card, stats, selected, onView, onMarkPaid, onEd
         </button>
       </div>
 
-      {over && <Stamp className="absolute top-24 right-3.5" />}
     </article>
   );
 }
