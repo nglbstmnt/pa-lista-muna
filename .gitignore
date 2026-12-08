@@ -6,3 +6,7 @@ out
 *.tsbuildinfo
 public/pdf.worker.min.mjs
 .DS_Store
+
+# Local-only folders (never pushed)
+/Claude outputs/
+/Project files/
