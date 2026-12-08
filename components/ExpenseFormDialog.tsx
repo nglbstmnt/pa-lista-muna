@@ -3,11 +3,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CATEGORIES } from "@/lib/constants";
 import { newId, today, ymd } from "@/lib/format";
-import { cardLabel } from "@/lib/money";
+import { cardHint } from "@/lib/money";
 import type { Card, Expense } from "@/lib/types";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
-import { Field, FormError, Hint, Input, Select, Textarea } from "./ui/Field";
+import { Dropdown } from "./ui/Dropdown";
+import { Field, FormError, Hint, Input, Textarea } from "./ui/Field";
 
 interface Props {
   open: boolean;
@@ -94,28 +95,30 @@ export function ExpenseFormDialog({ open, expense, cards, defaultCardId, saving,
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Card">
-            <Select value={form.cardId} onChange={(e) => set("cardId", e.target.value)}>
-              {cards.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {cardLabel(c)}
-                </option>
-              ))}
-              <option value="">Walang card / cash</option>
-            </Select>
+            <Dropdown
+              ariaLabel="Card"
+              value={form.cardId}
+              onChange={(v) => set("cardId", v)}
+              options={[
+                ...cards.map((c) => ({ value: c.id, label: c.name || c.bank || "Card", hint: cardHint(c) })),
+                { value: "", label: "Walang card / cash" },
+              ]}
+            />
           </Field>
           <Field label="Category">
-            <Select value={form.category} onChange={(e) => set("category", e.target.value)}>
-              {CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </Select>
+            <Dropdown ariaLabel="Category" value={form.category} onChange={(v) => set("category", v)} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />
           </Field>
         </div>
         <Field label="Status" className="sm:w-1/2">
-          <Select value={form.status} onChange={(e) => set("status", e.target.value === "Paid" ? "Paid" : "Unpaid")}>
-            <option value="Unpaid">Unpaid</option>
-            <option value="Paid">Paid</option>
-          </Select>
+          <Dropdown
+            ariaLabel="Status"
+            value={form.status}
+            onChange={(v) => set("status", v === "Paid" ? "Paid" : "Unpaid")}
+            options={[
+              { value: "Unpaid", label: "Unpaid", hint: "Kasama sa utang" },
+              { value: "Paid", label: "Paid", hint: "Bayad na" },
+            ]}
+          />
         </Field>
         <Field label="Notes">
           <Textarea placeholder="Opsyonal" value={form.notes} onChange={(e) => set("notes", e.target.value)} />

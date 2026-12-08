@@ -2,6 +2,7 @@ import { CATEGORIES } from "@/lib/constants";
 import { cn } from "@/lib/cn";
 import type { ReviewRow } from "@/lib/types";
 import { Chip } from "../ui/Chip";
+import { Dropdown } from "../ui/Dropdown";
 
 interface Props {
   rows: ReviewRow[];
@@ -9,6 +10,7 @@ interface Props {
   onToggleAll: (include: boolean) => void;
 }
 
+const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c, label: c }));
 const cell = "min-h-10 w-full rounded-[10px] border-[1.5px] border-ruled bg-white px-2 text-[15px]";
 
 function TypeTag({ row }: { row: ReviewRow }) {
@@ -56,11 +58,14 @@ export function SoaReviewTable({ rows, onChange, onToggleAll }: Props) {
                 <input aria-label="Description" className={cell} value={r.description} onChange={(e) => onChange(r.key, { description: e.target.value })} />
               </td>
               <td className="col-start-2 sm:border-b sm:border-ruled sm:p-1.5">
-                <select aria-label="Category" className={cell} value={r.category} onChange={(e) => onChange(r.key, { category: e.target.value })}>
-                  {CATEGORIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
+                <Dropdown
+                  size="sm"
+                  ariaLabel="Category"
+                  className="border-ruled"
+                  value={r.category}
+                  onChange={(category) => onChange(r.key, { category })}
+                  options={CATEGORY_OPTIONS}
+                />
               </td>
               <td className="sm:border-b sm:border-ruled sm:p-1.5">
                 <input

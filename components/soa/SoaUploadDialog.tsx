@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { peso, toYMD, parseLocal } from "@/lib/format";
-import { cardLabel } from "@/lib/money";
+import { cardHint, cardLabel } from "@/lib/money";
 import { PdfPasswordError, openPdf, pdfToText } from "@/lib/pdf";
 import { csvToText, parseSoa } from "@/lib/soa-parser";
 import type { Card, Expense, ReviewRow, SoaMeta, SoaTransaction } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Field, FormError, Hint, Select } from "../ui/Field";
+import { Dropdown } from "../ui/Dropdown";
+import { Field, FormError, Hint } from "../ui/Field";
 import { Progress } from "../ui/Spinner";
 import { Dropzone } from "./Dropzone";
 import { PasswordPrompt } from "./PasswordPrompt";
@@ -224,20 +225,22 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
         <>
           <SoaSummary meta={meta} />
           <Field label="Ilista sa card na ito" className="max-w-[420px]">
-            <Select
+            <Dropdown
+              ariaLabel="Ilista sa card na ito"
               value={target}
-              onChange={(e) => {
-                setTarget(e.target.value);
-                setRows((list) => withDupes(list, e.target.value));
+              onChange={(v) => {
+                setTarget(v);
+                setRows((list) => withDupes(list, v));
               }}
-            >
-              {cards.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {cardLabel(c)}
-                </option>
-              ))}
-              <option value={NEW}>+ Bagong card: {cardLabel({ id: "", limit: 0, statementDay: 0, dueDay: 0, notes: "", name: "", bank: "", last4: "", ...newCard })}</option>
-            </Select>
+              options={[
+                ...cards.map((c) => ({ value: c.id, label: c.name || c.bank || "Card", hint: cardHint(c) })),
+                {
+                  value: NEW,
+                  label: `+ Bagong card: ${cardLabel({ id: "", limit: 0, statementDay: 0, dueDay: 0, notes: "", name: "", bank: "", last4: "", ...newCard })}`,
+                  hint: "Gagawin mula sa detalye ng SOA",
+                },
+              ]}
+            />
           </Field>
           <Hint>
             Naka-check ang mga gastos. Ang payments at refunds ay hindi naka-check para hindi madoble kapag minarkahan mong bayad. Ang “Nasa lista na” ay may kapareho

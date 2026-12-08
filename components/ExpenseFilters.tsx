@@ -1,8 +1,9 @@
 import { CATEGORIES } from "@/lib/constants";
 import { monthLabel } from "@/lib/format";
-import { cardLabel } from "@/lib/money";
+import { cardHint } from "@/lib/money";
 import type { Card, ExpenseFilters as Filters } from "@/lib/types";
-import { Input, Select } from "./ui/Field";
+import { Dropdown } from "./ui/Dropdown";
+import { Input } from "./ui/Field";
 
 interface Props {
   filters: Filters;
@@ -14,29 +15,34 @@ interface Props {
 export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
   return (
     <div role="group" aria-label="Filters" className="mb-3.5 flex flex-wrap gap-2.5">
-      <Select aria-label="Buwan" className="w-auto" value={filters.month} onChange={(e) => onChange({ month: e.target.value })}>
-        {months.map((m) => (
-          <option key={m} value={m}>
-            {monthLabel(m)}
-          </option>
-        ))}
-        <option value="all">Lahat ng buwan</option>
-      </Select>
-      <Select aria-label="Card" className="w-auto" value={filters.card} onChange={(e) => onChange({ card: e.target.value })}>
-        <option value="all">Lahat ng card</option>
-        {cards.map((c) => (
-          <option key={c.id} value={c.id}>
-            {cardLabel(c)}
-          </option>
-        ))}
-        <option value="none">Walang card</option>
-      </Select>
-      <Select aria-label="Category" className="w-auto" value={filters.category} onChange={(e) => onChange({ category: e.target.value })}>
-        <option value="all">Lahat ng category</option>
-        {CATEGORIES.map((c) => (
-          <option key={c}>{c}</option>
-        ))}
-      </Select>
+      <div className="w-[calc(50%-5px)] sm:w-44">
+        <Dropdown
+          ariaLabel="Buwan"
+          value={filters.month}
+          onChange={(month) => onChange({ month })}
+          options={[...months.map((m) => ({ value: m, label: monthLabel(m) })), { value: "all", label: "Lahat ng buwan" }]}
+        />
+      </div>
+      <div className="w-[calc(50%-5px)] sm:w-52">
+        <Dropdown
+          ariaLabel="Card"
+          value={filters.card}
+          onChange={(card) => onChange({ card })}
+          options={[
+            { value: "all", label: "Lahat ng card" },
+            ...cards.map((c) => ({ value: c.id, label: c.name || c.bank || "Card", hint: cardHint(c) })),
+            { value: "none", label: "Walang card", hint: "Cash" },
+          ]}
+        />
+      </div>
+      <div className="w-full sm:w-52">
+        <Dropdown
+          ariaLabel="Category"
+          value={filters.category}
+          onChange={(category) => onChange({ category })}
+          options={[{ value: "all", label: "Lahat ng category" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
+        />
+      </div>
       <Input
         type="search"
         aria-label="Hanapin"

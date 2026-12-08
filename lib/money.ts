@@ -84,5 +84,8 @@ export function categoryTotals(expenses: Expense[], month: string, cardId: strin
   return [...totals.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+/** "BPI · •••• 4821" for dropdown hints. */
+export const cardHint = (c: Card) => [c.bank && c.name ? c.bank : "", c.last4 ? `•••• ${c.last4}` : ""].filter(Boolean).join(" · ") || undefined;
+
 export const cardLabel = (c?: Card | null) =>
   c ? `${c.name || c.bank || "Card"}${c.last4 ? ` •••• ${c.last4}` : ""}` : "Walang card";
