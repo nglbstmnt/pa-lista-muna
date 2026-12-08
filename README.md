@@ -1,122 +1,249 @@
+<div align="center">
+
+<img src="public/icon.svg" alt="PaLista logo" width="88" />
+
 # Pa-Lista Muna
 
-*Swipe ngayon, bayad mamaya.*
+**A credit card expense tracker that reads your bank statements for you, right in the browser.**
 
-A credit card and bills tracker with a sari-sari store feel. Sign in with Google, and the site shows a summary for each of your credit cards. Upload a card's SOA (read for free, right in your browser) and review the transactions, or add, edit and update expenses by hand. Everything runs on free tiers: no API keys to pay for.
+*"Swipe ngayon, bayad mamaya."* (Swipe now, pay later.)
 
-Short name: **PaLista** (home screen icon, URL)
+[Live demo](#) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run it locally](#run-it-locally)
 
-Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Neon Postgres (Drizzle ORM) · Neon Auth (Google sign-in)**, all on free tiers.
+![Next.js](https://img.shields.io/badge/Next.js_16-000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?logo=tailwindcss&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Neon_Postgres-4169E1?logo=postgresql&logoColor=white)
+![Drizzle](https://img.shields.io/badge/Drizzle_ORM-C5F74F?logo=drizzle&logoColor=black)
+![Vercel](https://img.shields.io/badge/Vercel-000?logo=vercel&logoColor=white)
+
+</div>
 
 ---
 
-## Setup
+## Overview
 
-### 1. Install
+If you carry more than one credit card, keeping track of what you owe is tedious. Every bank sends its statement (SOA) in a different PDF layout, often password-protected, and the numbers that matter (unpaid balance, how close you are to the limit, when the next payment is due) are spread across separate apps.
+
+**Pa-Lista Muna** brings all of your cards onto one dashboard. You can upload a statement PDF, a CSV, or screenshots from a banking app, and the app pulls out the transactions so you can review and save them. Everything can also be added and edited by hand.
+
+The name comes from the Filipino sari-sari store: *"pa-lista muna"* is what you tell the shopkeeper when you want to buy now and pay later, and she writes it in her notebook. A credit card works the same way, and this app is the notebook.
+
+> **Design constraint I set for myself:** it runs entirely on free tiers with **no paid APIs**. Statement parsing and OCR happen in the browser, so financial documents never leave the user's device.
+
+## Screenshots
+
+| Dashboard | SOA upload and review |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![SOA review](docs/screenshots/soa-review.png) |
+
+| Card summary | Screenshot paste (OCR) |
+| --- | --- |
+| ![Card tile](docs/screenshots/card-tile.png) | ![Paste tray](docs/screenshots/paste-tray.png) |
+
+## Features
+
+### Card dashboard
+- One tile per card showing the **unpaid balance**, **% of credit limit used**, **spend this billing cycle** and the **next due date**, all computed from the card's statement and due days.
+- A **"BAWAL UTANG"** ("no credit") stamp appears on any card that goes over its limit.
+- An overview row with totals across all cards and a **spending-by-category** breakdown per month.
+
+### Statement import (no server, no API cost)
+- **PDF statements**, including **password-protected** ones. They are opened in the browser with pdf.js and the password never leaves the device.
+- **CSV exports** from banks.
+- **Screenshots** of a transaction list from a bank or e-wallet app. You can pick several files or **paste them with Ctrl/Cmd+V**. [Tesseract.js](https://github.com/naptha/tesseract.js) runs OCR in the browser.
+- A rule-based parser (`lib/soa-parser.ts`) finds the transaction lines and reads the statement date, due date, amount due, last 4 digits and bank from the header. It is tuned for Philippine bank statements.
+- **Review before saving:** every line is editable, likely **duplicates are flagged** ("Nasa lista na"), and payments/refunds start unticked so they aren't saved by accident.
+- If the statement belongs to a card that doesn't exist yet, the card is **created from the statement details** in the same save.
+
+### Expense management
+- Add, edit and delete expenses by hand, with filters by card, month, category and status.
+- Expenses are **auto-categorized** from the merchant name (Food & Dining, Transport, Subscriptions and so on).
+- **"Bayad na lahat"** ("all paid") marks every unpaid line on a card as paid in one click.
+- Deleting a card keeps its expenses, which are re-labelled "Walang card" (no card) instead of being lost.
+
+### Accounts and privacy
+- **Google sign-in** through Neon Auth.
+- **Per-user data isolation:** every row carries a `user_id` and every query is scoped to it.
+- An optional **email allowlist** (`ALLOWED_EMAILS`) to keep a deployment private.
+
+## Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Framework | **Next.js 16** (App Router), **React 19** | Server components for the session check, route handlers for the API, one deployable unit |
+| Language | **TypeScript** (strict) | Shared types between the parser, API and UI |
+| Styling | **Tailwind CSS v4** | Fast iteration on a custom visual identity |
+| Database | **Neon Postgres** + **Drizzle ORM** | Serverless Postgres with a free tier; type-safe queries |
+| Auth | **Neon Auth** (Managed Better Auth) | Google OAuth with users stored in the same Neon project |
+| PDF | **pdf.js** (`pdfjs-dist`) | Client-side text extraction, including encrypted PDFs |
+| OCR | **Tesseract.js** | Free, open-source OCR that runs in the browser |
+| Hosting | **Vercel** | Git-push deploys and Neon integration |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[React UI<br/>Dashboard, dialogs]
+        P[pdf.js]
+        O[Tesseract.js OCR]
+        SP[soa-parser.ts<br/>rule-based extraction]
+        P --> SP
+        O --> SP
+        SP -->|reviewed lines| UI
+    end
+    subgraph "Next.js on Vercel"
+        PX[proxy.ts<br/>redirects signed-out users]
+        API[API route handlers<br/>/api/cards, /api/expenses]
+        V[validate.ts]
+        R[repo.ts<br/>all queries scoped by user_id]
+        API --> V --> R
+    end
+    UI -->|fetch JSON| API
+    R --> DB[(Neon Postgres)]
+    PX -.-> NA[Neon Auth<br/>Google OAuth]
+    API -.session check.-> NA
+```
+
+The app is a **deliberate monolith**: one Next.js deployable with clear internal layers (**UI components → API routes → validation → repository → database**). For a product this size, microservices would add operational cost without a real benefit.
+
+### Data model
+
+```text
+cards                              expenses
+──────────────────────             ─────────────────────────────
+id            text PK              id         text PK
+user_id       text (indexed)       user_id    text (indexed with date)
+name, bank, last4                  date       date
+credit_limit  numeric(14,2)        card_id    → cards.id (ON DELETE SET NULL)
+statement_day int                  merchant, category, notes
+due_day       int                  amount     numeric(14,2)  (+ charge / − payment)
+notes, created_at                  status     Unpaid | Paid
+                                   source     "Manual", or the SOA / screenshot file it came from
+```
+
+Money is stored as `numeric(14,2)`, never as floats. Tables are created with `CREATE TABLE IF NOT EXISTS` on first request, so a fresh database works without a migration step. Drizzle Kit is available for schema pushes and browsing.
+
+## Engineering highlights
+
+- **Privacy by design.** Moving statement parsing from a hosted LLM API to the browser removed a per-upload cost *and* meant sensitive financial PDFs, and their passwords, are never uploaded.
+- **Parsing messy real-world documents.** Bank statements vary widely. The parser handles several date formats (`2026-10-15`, `10/15/26`, `Oct 15`, `15-Oct-26`), a DD/MM fallback, sale-plus-posting date pairs, `CR` and `+` credits, and statements that span a year boundary.
+- **OCR post-processing.** Screenshot text arrives noisy, so `parseScreenshotText` deals with relative date headers ("Today", "Dec 7"), dates printed under the merchant name, ₱/PHP amounts, and **overlapping screenshots** without creating duplicates.
+- **Billing-cycle math.** Statement and due dates are clamped to the length of the month (a card that closes on the 31st closes on Feb 28), which drives "spend this cycle" and the due-date countdowns.
+- **Defense in depth on auth.** `proxy.ts` (Next.js 16's replacement for middleware) redirects signed-out visitors, and every API route checks the session and the allowlist again. The repository layer requires a `userId` for every query.
+- **Builds without secrets.** Auth starts lazily, so the app builds and shows a setup notice before environment variables are configured.
+
+## Design
+
+The visual identity is based on a Filipino *tindahan* (corner store): hand-painted yellow-and-red signage, and an expense list drawn as a lined notebook (*kuwaderno*). The copy is warm Taglish and never shames the user about debt.
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| Tindahan Yellow | `#F5C518` | Primary, chips, highlights |
+| Sign Red | `#C8331F` | Warnings only: due dates, over-limit stamp |
+| Tinta Ink | `#1A1714` | Text, dark surfaces |
+| Papel | `#FBF6EA` | Background |
+| Ruled Blue | `#DCE6F7` | Notebook lines, info tiles |
+
+Typography: **Bricolage Grotesque** for headings and amounts, **Inter** for body text, **Caveat** for handwritten notes. All UI primitives (dialog, dropdown, toast, meter, stamp) are custom components in `components/ui/`.
+
+## Project structure
+
+```text
+proxy.ts                 auth redirect (Next.js 16 proxy)
+app/
+  page.tsx               dashboard (server component, checks session)
+  login/page.tsx         sign-in page
+  api/auth/[...path]     Neon Auth endpoints
+  api/data               GET all cards + expenses for the user
+  api/cards[/id]         POST / PUT / DELETE card
+  api/expenses[/id]      POST (single or batch) / PUT / DELETE expense
+  api/expenses/mark-paid mark all of a card's lines as paid
+components/
+  ui/                    design-system primitives
+  soa/                   upload dialog, dropzone, password prompt, review table
+  auth/                  sign-in / sign-out
+  Dashboard, CardGrid, CreditCardTile, Kuwaderno, CategoryTally, ...
+hooks/usePaLista.ts      client data loading and mutations
+lib/
+  soa-parser.ts          statement + screenshot parser and categorizer
+  ocr.ts                 in-browser OCR wrapper
+  pdf.ts                 pdf.js text extraction
+  repo.ts                all database queries, scoped by user
+  validate.ts            input sanitizing for API routes
+  money.ts               card stats, billing-cycle math, filters
+  db/                    Drizzle schema and Neon client
+  auth/                  Neon Auth server/client helpers and allowlist
+```
+
+## Run it locally
+
+**Requirements:** Node.js 20.9+, a free [Neon](https://neon.tech) project.
 
 ```bash
-npm install
+git clone https://github.com/nglbstmnt/pa-lista-muna.git
+cd pa-lista-muna
+npm install            # also copies the pdf.js worker into public/
 cp .env.example .env.local
 ```
 
-`npm install` also copies the pdf.js worker into `public/` (used to open SOA PDFs in the browser).
+Fill in `.env.local`:
 
-### 2. Database: Neon on Vercel (free)
-
-1. Push this folder to GitHub and import it in Vercel (**Add New → Project**).
-2. In the Vercel project: **Storage → Create Database → Neon → Free plan**. Pick the Singapore region and connect it to Production, Preview and Development.
-   Vercel adds `DATABASE_URL` to the project for you.
-3. On your computer, pull the variables:
-   ```bash
-   npm i -g vercel
-   vercel link
-   vercel env pull .env.local
-   ```
-
-The app creates its tables (`cards`, `expenses`) on the first request. To browse the data, open Neon from Vercel's Storage tab, or run `npm run db:studio`.
-
-**Cost:** pick the **Free** plan and don't add a payment method. Neon's Free plan never bills you: if a monthly limit is reached, the database pauses until the next month instead of charging. A personal tracker uses a tiny fraction of the limits.
-
-### 3. Sign-in (Neon Auth)
-
-Google sign-in is handled by Neon Auth, in the same Neon project as your data.
-
-1. Open your project in the [Neon Console](https://console.neon.tech) (from Vercel: Storage → your database → **Open in Neon**).
-2. Go to **Auth** and enable it. Copy the **Auth URL** into `.env.local` as `NEON_AUTH_BASE_URL`.
-3. Set `NEON_AUTH_COOKIE_SECRET` to a random string of 32+ characters:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-   ```
-4. Set `ALLOWED_EMAILS` to your Gmail so nobody else can use the app. Leave it empty to let any Google account have its own private lista.
-
-That's enough for local testing: Neon provides shared Google credentials in development, so no Google Cloud setup is needed yet. (Google's consent screen will show Neon's app name until you do the production step below.)
-
-**Before going live**
-1. In Google Cloud Console, create an OAuth client (*Web application*). Its **authorized redirect URI** is `{NEON_AUTH_BASE_URL}/callback/google`. Neon shows the exact value when you add the provider.
-2. In the Neon Console: **Settings → Auth → OAuth providers → Add OAuth provider → Google**, and paste the Client ID and Secret there (not in this app).
-3. Add your production URL (e.g. `https://palista.vercel.app`) to Neon Auth's **trusted domains**, or sign-in fails with "Invalid origin".
-4. Set the consent screen's app name and logo to PaLista, and publish it.
-
-Add `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `ALLOWED_EMAILS` in **Vercel → Settings → Environment Variables** too.
-
-### 4. SOA and screenshot reading (free, no setup)
-
-Everything is read in your browser, so nothing is uploaded and there's no API cost.
-
-- **SOA PDF / CSV:** a rule-based parser (`lib/soa-parser.ts` → `parseSoa`) finds lines that start with a date and end with an amount, and reads the statement date, due date, amounts due, the card's last 4 digits and the bank from the header. Password-protected PDFs work (the password stays in the browser).
-- **Screenshots of a transaction list** (bank or e-wallet app, PNG/JPG; you can pick several at once): [Tesseract.js](https://github.com/naptha/tesseract.js), a free open-source OCR engine, reads the text in the browser (`lib/ocr.ts`), then `parseScreenshotText` turns it into transactions. It handles date headers ("Today", "Dec 7"), dates under each merchant, ₱/PHP amounts, `+`/`CR` refunds, and overlapping screenshots. The OCR engine (~10 MB) downloads from the jsDelivr CDN the first time and is cached after that.
-
-You always review and edit the lines before they're saved. If a bank's layout comes out with missing lines, it needs a rule added in `lib/soa-parser.ts`.
-
-### 5. Run
+| Variable | Where to get it |
+| --- | --- |
+| `DATABASE_URL` | Neon pooled connection string (Vercel adds this automatically when you connect Neon under Storage) |
+| `NEON_AUTH_BASE_URL` | Neon Console → your project → **Auth** → enable, then copy the Auth URL |
+| `NEON_AUTH_COOKIE_SECRET` | Any random 32+ character string: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `ALLOWED_EMAILS` | Optional comma-separated list of Google accounts allowed to sign in |
 
 ```bash
-npm run dev
+npm run dev            # http://localhost:3000
 ```
 
-Open <http://localhost:3000>. (On Safari, run `npm run dev -- --experimental-https`; Safari blocks the sign-in cookie on plain http.) To ship, push to GitHub and Vercel deploys it.
+In development, Neon provides shared Google OAuth credentials, so no Google Cloud setup is needed. On Safari, use `npm run dev -- --experimental-https`, because Safari blocks the sign-in cookie on plain http.
+
+<details>
+<summary><b>Deploying to production</b></summary>
+
+1. Push to GitHub and import the repo in Vercel. Add a Neon database under **Storage** (Free plan).
+2. Create a Google OAuth client (*Web application*) with the redirect URI `{NEON_AUTH_BASE_URL}/callback/google`.
+3. In the Neon Console, go to **Settings → Auth → OAuth providers → Google** and paste the client ID and secret.
+4. Add your production URL to Neon Auth's **trusted domains**.
+5. Set `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `ALLOWED_EMAILS` in Vercel's environment variables.
+
+</details>
+
+### Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run typecheck` | Type-check with `tsc --noEmit` |
+| `npm run db:push` | Sync the Drizzle schema to the database |
+| `npm run db:studio` | Open Drizzle Studio to browse data |
+
+## Roadmap
+
+- [ ] More bank-specific parsing rules, with fixture-based unit tests for each layout
+- [ ] Monthly spending trends chart
+- [ ] Payment reminders before due dates
+- [ ] Installable PWA with offline entry
+- [ ] Export to CSV
+
+## What I learned
+
+- Writing a tolerant, rule-based parser for semi-structured documents, and designing a review step so users can catch what it misses.
+- Weighing cost, privacy and accuracy when choosing between a hosted AI API and client-side processing.
+- Moving a project to Next.js 16 (`middleware.ts` → `proxy.ts`) and integrating a managed auth provider.
+- Building a small design system from a brand concept, from moodboard through tokens to components.
+
+## Author
+
+**[Your Name]** · [LinkedIn](#) · [Portfolio](#) · [Email](mailto:you@example.com)
 
 ---
 
-## How it works
-
-| Piece | Details |
-| --- | --- |
-| Sign-in | Google via Neon Auth (Managed Better Auth); user accounts are stored in your Neon project. Every page except `/login` needs a session, and every API route checks it again (plus `ALLOWED_EMAILS`). |
-| Data | Neon Postgres. `cards` and `expenses` both carry `user_id` (your Google account id), and every query filters by it, so each account only sees its own lista. Deleting a card keeps its expenses as "Walang card". |
-| Card summary | Unpaid balance, % of limit, spend this cycle (since the last statement day), next due date. Over the limit → **BAWAL UTANG** stamp. |
-| SOA / screenshot upload | PDF (password-protected is fine), CSV, or screenshots (OCR with Tesseract.js) → read on your device by `lib/soa-parser.ts` (free, nothing uploaded) → you review, edit and tick lines → saved. Lines with the same date and amount on that card are flagged "Nasa lista na". Payments/refunds start unticked. If the card is new, it is created from the SOA details in the same save. |
-| Amounts | Positive = charge, negative = payment/refund. "Bayad na lahat" marks every unpaid line of a card as Paid. |
-
-### Project layout
-
-```
-proxy.ts               redirects signed-out visitors to /login (Next.js 16 proxy)
-app/
-  page.tsx             dashboard (server: checks session)
-  login/page.tsx       sign-in page
-  api/auth/[...path]   Neon Auth endpoints
-  api/data             GET cards + expenses
-  api/cards[/id]       POST / PUT / DELETE card
-  api/expenses[/id]    POST (one or many) / PUT / DELETE expense
-  api/expenses/mark-paid
-components/
-  auth/      GoogleSignInButton, SignOutButton
-  ui/        Button, Dialog, Field, Chip, Meter, Stamp, Spinner, Toast, Confirm, Logo
-  soa/       SoaUploadDialog, Dropzone, PasswordPrompt, SoaReviewTable, SoaSummary
-  Dashboard, Header, UserMenu, Overview, StatTile, CardGrid, CreditCardTile,
-  ExpenseFilters, Kuwaderno, ExpenseRow, CategoryTally, UploadTile,
-  ExpenseFormDialog, CardFormDialog, SetupNotice, SectionHeading
-hooks/usePaLista.ts    data loading + writes
-lib/
-  auth/server.ts, client.ts, session.ts   Neon Auth (server + browser) and the allowlist check
-  db/schema.ts, db/index.ts   Drizzle schema + Neon client (auto-creates tables)
-  repo.ts                     all queries, scoped by user
-  soa-parser.ts               free SOA + screenshot reader (dates + amounts + categories)
-  ocr.ts                      in-browser OCR for screenshots (Tesseract.js from CDN)
-  types, format, money, validate, api, pdf, route-utils
-```
-
-## Brand
-
-Tindahan Yellow `#F5C518` · Sign Red `#C8331F` (warnings only) · Tinta Ink `#1A1714` · Papel `#FBF6EA` · Ruled Blue `#DCE6F7`. Bricolage Grotesque for headings and amounts, Inter for body, Caveat for handwritten notes.
+<sub>Built as a personal project. Not affiliated with any bank. Statement data is processed on your device and is only stored in your own database.</sub>
