@@ -6,7 +6,7 @@ A credit card and bills tracker with a sari-sari store feel. Sign in with Google
 
 Short name: **PaLista** (home screen icon, URL)
 
-Built with **Next.js (App Router) · TypeScript · Tailwind CSS v4 · Neon Postgres (Drizzle ORM) · Neon Auth (Google sign-in)**.
+Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Neon Postgres (Drizzle ORM) · Neon Auth (Google sign-in)**.
 
 ---
 
@@ -84,7 +84,7 @@ Open <http://localhost:3000>. (On Safari, run `npm run dev -- --experimental-htt
 ### Project layout
 
 ```
-middleware.ts          redirects signed-out visitors to /login (rename to proxy.ts on Next.js 16)
+proxy.ts               redirects signed-out visitors to /login (Next.js 16 proxy)
 app/
   page.tsx             dashboard (server: checks session)
   login/page.tsx       sign-in page
