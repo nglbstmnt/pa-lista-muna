@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+/* Pa-Lista Muna brand tokens (brand board v1) */
+@theme {
+  --color-tindahan: #f5c518; /* Tindahan Yellow — primary, chips, highlights */
+  --color-sign: #c8331f; /* Sign Red — warnings only: due dates, over limit, stamp */
+  --color-tinta: #1a1714; /* Tinta Ink — text, dark cards */
+  --color-papel: #fbf6ea; /* Papel — background */
+  --color-ruled: #dce6f7; /* Ruled Blue — notebook lines, soft info tiles */
+  --color-ruled-ink: #1e3a7a;
+  --color-kraft: #efe6d2;
+  --color-muted: #5c554c;
+  --color-muted-light: #cfc7b8;
+  --color-margin: #e8a396;
+  --color-ink-soft: #3a342d;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-caveat), cursive;
+}
+
+@layer base {
+  body {
+    @apply bg-papel text-tinta font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid #2f6feb;
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(26 23 20 / 0.55);
+  }
+}
+
+@layer components {
+  /* Kuwaderno: ruled notebook page with a red margin line */
+  .kuwaderno {
+    position: relative;
+    background: #fff;
+  }
+  .kuwaderno::before {
+    content: "";
+    position: absolute;
+    left: 46px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--color-margin);
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
