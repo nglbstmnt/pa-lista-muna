@@ -237,13 +237,6 @@ In development, Neon provides shared Google OAuth credentials, so no Google Clou
 - [ ] Installable PWA with offline entry
 - [ ] Export to CSV
 
-## What I learned
-
-- Writing a tolerant, rule-based parser for semi-structured documents, and designing a review step so users can catch what it misses.
-- Weighing cost, privacy and accuracy when choosing between a hosted AI API and client-side processing.
-- Moving a project to Next.js 16 (`middleware.ts` → `proxy.ts`) and integrating a managed auth provider.
-- Building a small design system from a brand concept, from moodboard through tokens to components.
-
 ## Author
 
 **[Angelo C. Bustamante]** · [LinkedIn](https://www.linkedin.com/in/bustamanteangelo13/) · [Portfolio](#) · [Email](mailto:bustamantegelo@gmail.com)
