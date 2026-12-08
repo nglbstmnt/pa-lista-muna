@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
-export const SOA_ACCEPT = ".pdf,.csv,.txt,image/png,image/jpeg,image/webp";
+export const SOA_ACCEPT = ".pdf,.csv,.txt";
 
 export function Dropzone({ onFile }: { onFile: (f: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -30,7 +30,7 @@ export function Dropzone({ onFile }: { onFile: (f: File) => void }) {
         )}
       >
         <span className="block font-display text-[22px] font-bold">Ilagay dito ang SOA mo</span>
-        <span className="mt-1.5 block text-sm text-muted">PDF (kahit may password), larawan ng statement, o CSV. Pindutin para pumili.</span>
+        <span className="mt-1.5 block text-sm text-muted">PDF galing sa bangko (kahit may password) o CSV. Pindutin para pumili.</span>
       </button>
       <input
         ref={input}

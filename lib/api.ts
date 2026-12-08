@@ -1,5 +1,5 @@
 // Browser-side wrappers around the app's API routes.
-import type { Card, DataResponse, Expense, SoaResult } from "./types";
+import type { Card, DataResponse, Expense } from "./types";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -26,7 +26,4 @@ export const api = {
   updateExpense: (e: Expense) => request<{ expense: Expense }>(`/api/expenses/${encodeURIComponent(e.id)}`, json("PUT", e)),
   deleteExpense: (id: string) => request<{ ok: true }>(`/api/expenses/${encodeURIComponent(id)}`, { method: "DELETE" }),
   markPaid: (cardId: string) => request<{ changed: number }>("/api/expenses/mark-paid", json("POST", { cardId })),
-
-  analyzeSoa: (input: { text?: string; images?: { data: string; mediaType: string }[] }) =>
-    request<SoaResult>("/api/soa", json("POST", input)),
 };

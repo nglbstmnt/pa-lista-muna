@@ -2,11 +2,11 @@
 
 *Swipe ngayon, bayad mamaya.*
 
-A credit card and bills tracker with a sari-sari store feel. Sign in with Google, and the site shows a summary for each of your credit cards. Upload a card's SOA (Claude reads the transactions for you to review), or add, edit and update expenses by hand.
+A credit card and bills tracker with a sari-sari store feel. Sign in with Google, and the site shows a summary for each of your credit cards. Upload a card's SOA (read for free, right in your browser) and review the transactions, or add, edit and update expenses by hand. Everything runs on free tiers: no API keys to pay for.
 
 Short name: **PaLista** (home screen icon, URL)
 
-Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Neon Postgres (Drizzle ORM) · Neon Auth (Google sign-in)**.
+Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Neon Postgres (Drizzle ORM) · Neon Auth (Google sign-in)**, all on free tiers.
 
 ---
 
@@ -35,6 +35,8 @@ cp .env.example .env.local
 
 The app creates its tables (`cards`, `expenses`) on the first request. To browse the data, open Neon from Vercel's Storage tab, or run `npm run db:studio`.
 
+**Cost:** pick the **Free** plan and don't add a payment method. Neon's Free plan never bills you: if a monthly limit is reached, the database pauses until the next month instead of charging. A personal tracker uses a tiny fraction of the limits.
+
 ### 3. Sign-in (Neon Auth)
 
 Google sign-in is handled by Neon Auth, in the same Neon project as your data.
@@ -57,9 +59,11 @@ That's enough for local testing: Neon provides shared Google credentials in deve
 
 Add `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `ALLOWED_EMAILS` in **Vercel → Settings → Environment Variables** too.
 
-### 4. SOA reading (Claude API)
+### 4. SOA reading (free, no setup)
 
-Get a key at <https://console.anthropic.com/> and set `ANTHROPIC_API_KEY` (locally and in Vercel). Without it, everything else still works; only SOA upload is off. Only signed-in users can use it.
+SOAs are read by a rule-based parser in your browser (`lib/soa-parser.ts`): it looks for lines that start with a date and end with an amount, and reads the statement date, due date, amounts due, card's last 4 digits and bank from the header. Nothing is uploaded and there's no API cost. It works with text PDFs from the bank (including password-protected ones) and CSV exports. Scanned images aren't supported; add those expenses by hand.
+
+If your bank's SOA comes out with missing lines, its layout needs a rule added in `lib/soa-parser.ts`.
 
 ### 5. Run
 
@@ -78,7 +82,7 @@ Open <http://localhost:3000>. (On Safari, run `npm run dev -- --experimental-htt
 | Sign-in | Google via Neon Auth (Managed Better Auth); user accounts are stored in your Neon project. Every page except `/login` needs a session, and every API route checks it again (plus `ALLOWED_EMAILS`). |
 | Data | Neon Postgres. `cards` and `expenses` both carry `user_id` (your Google account id), and every query filters by it, so each account only sees its own lista. Deleting a card keeps its expenses as "Walang card". |
 | Card summary | Unpaid balance, % of limit, spend this cycle (since the last statement day), next due date. Over the limit → **BAWAL UTANG** stamp. |
-| SOA upload | PDF (password-protected is fine, opened in your browser), photo, or CSV → text goes to Claude → you review, edit and tick lines → saved. Lines with the same date and amount on that card are flagged "Nasa lista na". Payments/refunds start unticked. If the card is new, it is created from the SOA details in the same save. |
+| SOA upload | PDF (password-protected is fine) or CSV → read on your device by `lib/soa-parser.ts` (free, nothing uploaded) → you review, edit and tick lines → saved. Lines with the same date and amount on that card are flagged "Nasa lista na". Payments/refunds start unticked. If the card is new, it is created from the SOA details in the same save. |
 | Amounts | Positive = charge, negative = payment/refund. "Bayad na lahat" marks every unpaid line of a card as Paid. |
 
 ### Project layout
@@ -93,7 +97,6 @@ app/
   api/cards[/id]       POST / PUT / DELETE card
   api/expenses[/id]    POST (one or many) / PUT / DELETE expense
   api/expenses/mark-paid
-  api/soa              POST statement text or images → transactions (Claude)
 components/
   auth/      GoogleSignInButton, SignOutButton
   ui/        Button, Dialog, Field, Chip, Meter, Stamp, Spinner, Toast, Confirm, Logo
@@ -106,7 +109,8 @@ lib/
   auth/server.ts, client.ts, session.ts   Neon Auth (server + browser) and the allowlist check
   db/schema.ts, db/index.ts   Drizzle schema + Neon client (auto-creates tables)
   repo.ts                     all queries, scoped by user
-  types, format, money, validate, api, pdf, soa-prompt, route-utils
+  soa-parser.ts               free SOA reader (dates + amounts + categories)
+  types, format, money, validate, api, pdf, route-utils
 ```
 
 ## Brand

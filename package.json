@@ -2,7 +2,7 @@
   "name": "palista",
   "version": "0.1.0",
   "private": true,
-  "description": "Pa-Lista Muna \u2014 credit card expense tracker on Neon Postgres",
+  "description": "Pa-Lista Muna \u2014 free credit card expense tracker (Next.js + Neon)",
   "scripts": {
     "postinstall": "node scripts/copy-pdf-worker.mjs",
     "dev": "next dev",
@@ -13,7 +13,6 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": ">=0.50.0 <1",
     "@neon/auth": "^0.8.2",
     "@neondatabase/serverless": "^1.0.0",
     "drizzle-orm": "^0.44.0",

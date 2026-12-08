@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
 import { peso, toYMD, parseLocal } from "@/lib/format";
 import { cardLabel } from "@/lib/money";
-import { PdfPasswordError, chunkPages, fileToBase64, openPdf, pdfToImages, pdfToText } from "@/lib/pdf";
+import { PdfPasswordError, openPdf, pdfToText } from "@/lib/pdf";
+import { csvToText, parseSoa } from "@/lib/soa-parser";
 import type { Card, Expense, ReviewRow, SoaMeta, SoaTransaction } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -56,7 +56,7 @@ function cardFromMeta(m: SoaMeta): Partial<Card> {
   };
 }
 
-/** Upload → (password) → Claude reads it → review & edit → save. */
+/** Upload → (password) → read on this device with rules → review & edit → save. Free; nothing leaves the browser. */
 export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, onClose, onSave, onSaved }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: "pick" });
   const [meta, setMeta] = useState<SoaMeta>(emptyMeta);
@@ -108,9 +108,12 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
     }
     const name = f.name.toLowerCase();
     if (name.endsWith(".pdf") || f.type === "application/pdf") return readPdf(id);
-    if (f.type.startsWith("image/")) return analyze(id, [{ images: [await fileToBase64(f)] }]);
-    if (/\.(csv|txt)$/.test(name)) return analyze(id, chunkPages([new TextDecoder().decode(buffer.current).slice(0, 120_000)]).map((text) => ({ text })));
-    setStage({ kind: "error", message: "PDF, larawan (JPG/PNG) o CSV lang ang kaya ko." });
+    const raw = new TextDecoder().decode(buffer.current);
+    if (name.endsWith(".csv")) return analyze(id, csvToText(raw));
+    if (name.endsWith(".txt")) return analyze(id, raw);
+    if (f.type.startsWith("image/"))
+      return setStage({ kind: "error", message: "Hindi pa kaya ang larawan sa free mode. I-download ang PDF na SOA mula sa email o app ng bangko." });
+    setStage({ kind: "error", message: "PDF o CSV lang ang kaya ko." });
   }
 
   async function readPdf(id: number, password?: string) {
@@ -119,37 +122,26 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
       const pdf = await openPdf(buffer.current!, password);
       const pages = await pdfToText(pdf, (n, t) => id === run.current && setStage({ kind: "working", title: "Binabasa ang PDF…", detail: `Page ${n} of ${t}` }));
       if (id !== run.current) return;
-      if (pages.join("").replace(/\s/g, "").length > 300) return analyze(id, chunkPages(pages).map((text) => ({ text })));
-      const images = await pdfToImages(pdf, 8, (n) => setStage({ kind: "working", title: "Scanned ang PDF, ginagawang larawan…", detail: `Page ${n}` }));
-      return analyze(id, [{ images }]);
+      if (pages.join("").replace(/\s/g, "").length > 300) return analyze(id, pages.join("\n"));
+      setStage({
+        kind: "error",
+        message: "Mukhang scanned na larawan ang PDF na ito, kaya walang text na mababasa. Gamitin ang PDF na galing mismo sa bangko (email o app), o ilista nang mano-mano.",
+      });
     } catch (err) {
       if (err instanceof PdfPasswordError) return setStage({ kind: "password", wrong: err.incorrect });
       setStage({ kind: "error", message: "Hindi mabasa ang PDF na ito." });
     }
   }
 
-  async function analyze(id: number, jobs: { text?: string; images?: { data: string; mediaType: string }[] }[]) {
-    const merged: SoaMeta = { ...emptyMeta };
-    const tx: SoaTransaction[] = [];
-    try {
-      for (let i = 0; i < jobs.length; i++) {
-        setStage({
-          kind: "working",
-          title: "Binabasa ni Claude ang SOA mo…",
-          detail: jobs.length > 1 ? `Bahagi ${i + 1} of ${jobs.length}` : "Karaniwan wala pang isang minuto.",
-        });
-        const r = await api.analyzeSoa(jobs[i]);
-        if (id !== run.current) return;
-        (Object.keys(merged) as (keyof SoaMeta)[]).forEach((k) => {
-          if (merged[k] == null && r.meta[k] != null) (merged as unknown as Record<string, unknown>)[k] = r.meta[k];
-        });
-        tx.push(...r.transactions);
-      }
-    } catch (err) {
-      if (id === run.current) setStage({ kind: "error", message: err instanceof Error ? err.message : String(err) });
-      return;
-    }
-    if (!tx.length) return setStage({ kind: "error", message: "Wala akong nakitang transaction. Siguraduhing SOA ito ng credit card." });
+  function analyze(id: number, text: string) {
+    if (id !== run.current) return;
+    setStage({ kind: "working", title: "Binabasa ang SOA…" });
+    const { meta: merged, transactions: tx } = parseSoa(text);
+    if (!tx.length)
+      return setStage({
+        kind: "error",
+        message: "Wala akong nakitang transaction sa file na ito. Baka iba ang ayos ng SOA ng bangko mo — ilista muna nang mano-mano, at sabihan ako para maidagdag ang format.",
+      });
 
     const match = merged.last4 ? cards.find((c) => c.last4 === merged.last4) : undefined;
     const cardId = match ? match.id : merged.last4 || merged.bank || !cards.length ? NEW : cards[0].id;
@@ -217,8 +209,7 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
         <>
           <Dropzone onFile={start} />
           <Hint>
-            Sa browser mo binubuksan ang file. Ang text ng statement ay ipinababasa kay Claude para hanapin ang mga transaction; walang naise-save hangga’t hindi mo
-            pinipindot ang “Ilista”.
+            Libre at pribado: sa browser mo lang binabasa ang SOA, walang ipinapadala kahit saan. Walang naise-save hangga’t hindi mo pinipindot ang “Ilista”.
           </Hint>
         </>
       )}
@@ -250,7 +241,7 @@ export function SoaUploadDialog({ open, initialFile, cards, expenses, saving, on
           </Field>
           <Hint>
             Naka-check ang mga gastos. Ang payments at refunds ay hindi naka-check para hindi madoble kapag minarkahan mong bayad. Ang “Nasa lista na” ay may kapareho
-            nang petsa at halaga sa card na ito.
+            nang petsa at halaga sa card na ito. I-check ang listahan laban sa SOA — kung may kulang, idagdag nang mano-mano.
           </Hint>
           <SoaReviewTable
             rows={rows}

@@ -10,7 +10,7 @@ function Item({ label, value, warn }: { label: string; value: string; warn?: boo
   );
 }
 
-/** Statement details Claude found: bank, dates and amounts due. */
+/** Statement details read from the SOA: bank, dates and amounts due. */
 export function SoaSummary({ meta }: { meta: SoaMeta }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5">

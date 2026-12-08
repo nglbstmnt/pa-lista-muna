@@ -29,7 +29,7 @@ export function UploadTile({ onOpen }: { onOpen: (file?: File) => void }) {
         <path d="M12 18v-6M9 15l3 3 3-3" />
       </svg>
       <h3 className="mt-3 font-display text-3xl leading-tight font-extrabold tracking-tight">I-upload ang SOA</h3>
-      <p className="mt-2 text-[15px]">PDF, larawan o CSV. Babasahin ni Claude ang bawat linya, ikaw ang magche-check bago ilista.</p>
+      <p className="mt-2 text-[15px]">PDF o CSV galing sa bangko. Babasahin ko ang bawat linya dito mismo sa browser mo, ikaw ang magche-check bago ilista.</p>
     </button>
   );
 }
