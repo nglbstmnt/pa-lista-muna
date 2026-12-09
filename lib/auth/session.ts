@@ -5,7 +5,7 @@ import { authConfigured, getAuth } from "./server";
 const allowed = () =>
   (process.env.ALLOWED_EMAILS ?? "")
     .split(",")
-    .map((e) => e.trim().toLowerCase())
+    .map((emailAddress) => emailAddress.trim().toLowerCase())
     .filter(Boolean);
 
 export const isAllowed = (email?: string | null) => {
@@ -19,9 +19,14 @@ export async function currentUser(): Promise<UserState> {
   if (!authConfigured()) return { status: "signed-out" };
   try {
     const { data } = await getAuth().getSession();
-    const u = data?.user as { id?: string; name?: string | null; email?: string | null; image?: string | null } | undefined;
-    if (!u?.id) return { status: "signed-out" };
-    const user: SessionUser = { id: u.id, name: u.name ?? null, email: u.email ?? null, image: u.image ?? null };
+    const userData = data?.user as { id?: string; name?: string | null; email?: string | null; image?: string | null } | undefined;
+    if (!userData?.id) return { status: "signed-out" };
+    const user: SessionUser = {
+      id: userData.id,
+      name: userData.name ?? null,
+      email: userData.email ?? null,
+      image: userData.image ?? null,
+    };
     return isAllowed(user.email) ? { status: "ok", user } : { status: "blocked", user };
   } catch {
     return { status: "signed-out" };

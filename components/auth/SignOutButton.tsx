@@ -3,17 +3,17 @@
 import { useState, type ReactNode } from "react";
 import { authClient } from "@/lib/auth/client";
 
-/** Ends the Neon Auth session and goes back to /login. */
+/** Renders a button that ends the Neon Auth session and redirects to /login. */
 export function SignOutButton({ className, children = "Mag-sign out" }: { className?: string; children?: ReactNode }) {
-  const [busy, setBusy] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   return (
     <button
       type="button"
       role="menuitem"
-      disabled={busy}
+      disabled={isSigningOut}
       className={className}
       onClick={async () => {
-        setBusy(true);
+        setIsSigningOut(true);
         try {
           await authClient.signOut();
         } finally {
@@ -21,7 +21,7 @@ export function SignOutButton({ className, children = "Mag-sign out" }: { classN
         }
       }}
     >
-      {busy ? "Nagsa-sign out…" : children}
+      {isSigningOut ? "Nagsa-sign out…" : children}
     </button>
   );
 }

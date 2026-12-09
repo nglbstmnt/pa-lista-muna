@@ -5,20 +5,20 @@ import { cleanCard, cleanExpense } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 
 /** Adds one or many expenses. With `newCard`, creates that card first and files the expenses under it. */
-export async function POST(req: Request) {
+export async function POST(request: Request) {
   const user = await requireUser();
   if ("response" in user) return user.response;
   try {
-    const body = await readJson<{ expenses?: Record<string, unknown>[]; newCard?: Record<string, unknown> }>(req);
-    const items = Array.isArray(body.expenses) ? body.expenses : [];
-    if (!items.length) throw new Error("Walang ilalagay.");
-    if (items.length > 1000) throw new Error("Masyadong marami sa isang beses (max 1000).");
+    const requestBody = await readJson<{ expenses?: Record<string, unknown>[]; newCard?: Record<string, unknown> }>(request);
+    const expenseItems = Array.isArray(requestBody.expenses) ? requestBody.expenses : [];
+    if (!expenseItems.length) throw new Error("Walang ilalagay.");
+    if (expenseItems.length > 1000) throw new Error("Masyadong marami sa isang beses (max 1000).");
 
-    const newCard = body.newCard ? cleanCard(body.newCard) : undefined;
-    const expenses = items.map((x) => cleanExpense(newCard ? { ...x, cardId: newCard.id } : x));
+    const newCard = requestBody.newCard ? cleanCard(requestBody.newCard) : undefined;
+    const expenses = expenseItems.map((expenseData) => cleanExpense(newCard ? { ...expenseData, cardId: newCard.id } : expenseData));
     await addExpenses(user.userId, expenses, newCard);
     return ok({ added: expenses.length, cardId: newCard?.id }, 201);
-  } catch (err) {
-    return fail(err);
+  } catch (error) {
+    return fail(error);
   }
 }

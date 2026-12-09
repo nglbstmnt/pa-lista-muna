@@ -1,3 +1,4 @@
+/** Renders a section title with an optional note for dashboard content sections. */
 export function SectionHeading({ id, title, note }: { id?: string; title: string; note?: string }) {
   return (
     <div className="mt-9 mb-3.5 flex flex-wrap items-end justify-between gap-3">

@@ -13,6 +13,7 @@ const tones: Record<Tone, string> = {
   pink: "bg-[#FBE3DE] text-[#8E2414]",
 };
 
+/** Renders a compact status label using the selected color tone. */
 export function Chip({ tone = "yellow", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
     <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold", tones[tone], className)}>

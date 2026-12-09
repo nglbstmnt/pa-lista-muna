@@ -4,76 +4,95 @@
 import type { SoaMeta, SoaResult, SoaTransaction, SoaTxType } from "./types";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const MON = "(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\\.?";
-const pad = (n: number) => String(n).padStart(2, "0");
+const MONTH_PATTERN = "(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\\.?";
+const padTwoDigits = (value: number) => String(value).padStart(2, "0");
 
 interface PartialDate {
-  y?: number;
-  m: number;
-  d: number;
+  year?: number;
+  month: number;
+  day: number;
 }
 
 /** Date tokens we recognise, anchored at the start of the remaining text. */
-const DATE_PATTERNS: { re: RegExp; read: (m: RegExpMatchArray) => PartialDate | null }[] = [
+const DATE_PATTERNS: { re: RegExp; read: (dateMatch: RegExpMatchArray) => PartialDate | null }[] = [
   // 2026-10-15
-  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})\b/, read: (m) => ({ y: +m[1], m: +m[2], d: +m[3] }) },
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})\b/, read: (dateMatch) => ({ year: +dateMatch[1], month: +dateMatch[2], day: +dateMatch[3] }) },
   // 10/15/2026, 10/15/26, 10-15-26, 10/15
   {
     re: /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?![\d.,])/,
-    read: (m) => {
-      let a = +m[1];
-      let b = +m[2];
-      if (a > 12 && b <= 12) [a, b] = [b, a]; // DD/MM fallback
-      const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : undefined;
-      return { y, m: a, d: b };
+    read: (dateMatch) => {
+      let firstDatePart = +dateMatch[1];
+      let secondDatePart = +dateMatch[2];
+      if (firstDatePart > 12 && secondDatePart <= 12) [firstDatePart, secondDatePart] = [secondDatePart, firstDatePart]; // DD/MM fallback
+      const year = dateMatch[3]
+        ? dateMatch[3].length === 2
+          ? 2000 + +dateMatch[3]
+          : +dateMatch[3]
+        : undefined;
+      return { year, month: firstDatePart, day: secondDatePart };
     },
   },
   // OCT 15, Oct 15 2026, October 15, 2026
-  { re: new RegExp(`^${MON}\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\b`, "i"), read: (m) => monthDay(m[1], m[2], m[3]) },
+  {
+    re: new RegExp(`^${MONTH_PATTERN}\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\b`, "i"),
+    read: (dateMatch) => monthDay(dateMatch[1], dateMatch[2], dateMatch[3]),
+  },
   // 15 OCT, 15-Oct-26, 15 Oct 2026
-  { re: new RegExp(`^(\\d{1,2})[\\s-]+${MON}(?:[\\s-]+(\\d{2,4}))?\\b`, "i"), read: (m) => monthDay(m[2], m[1], m[3]) },
+  {
+    re: new RegExp(`^(\\d{1,2})[\\s-]+${MONTH_PATTERN}(?:[\\s-]+(\\d{2,4}))?\\b`, "i"),
+    read: (dateMatch) => monthDay(dateMatch[2], dateMatch[1], dateMatch[3]),
+  },
 ];
 
-function monthDay(mon: string, day: string, year?: string): PartialDate | null {
-  const m = MONTHS.indexOf(mon.slice(0, 3).toUpperCase()) + 1;
-  if (!m) return null;
-  const y = year ? (year.length === 2 ? 2000 + +year : +year) : undefined;
-  return { y, m, d: +day };
+function monthDay(monthName: string, dayText: string, yearText?: string): PartialDate | null {
+  const monthNumber = MONTHS.indexOf(monthName.slice(0, 3).toUpperCase()) + 1;
+  if (!monthNumber) return null;
+  const year = yearText ? (yearText.length === 2 ? 2000 + +yearText : +yearText) : undefined;
+  return { year, month: monthNumber, day: +dayText };
 }
 
-const validDate = (p: PartialDate | null) => !!p && p.m >= 1 && p.m <= 12 && p.d >= 1 && p.d <= 31;
+const isValidDate = (partialDate: PartialDate | null) =>
+  !!partialDate &&
+  partialDate.month >= 1 &&
+  partialDate.month <= 12 &&
+  partialDate.day >= 1 &&
+  partialDate.day <= 31;
 
 /** Reads up to two leading dates (sale date, posting date). Returns the first and the rest of the line. */
-function takeDates(line: string): { date: PartialDate; rest: string } | null {
-  let rest = line.trim();
-  let first: PartialDate | null = null;
-  for (let i = 0; i < 2; i++) {
-    let hit = false;
-    for (const p of DATE_PATTERNS) {
-      const m = rest.match(p.re);
-      if (m) {
-        const d = p.read(m);
-        if (!validDate(d)) continue;
-        if (!first) first = d;
-        rest = rest.slice(m[0].length).trim();
-        hit = true;
+function takeDates(lineText: string): { date: PartialDate; rest: string } | null {
+  let remainingText = lineText.trim();
+  let firstDate: PartialDate | null = null;
+  for (let dateAttempt = 0; dateAttempt < 2; dateAttempt++) {
+    let foundDate = false;
+    for (const datePattern of DATE_PATTERNS) {
+      const dateMatch = remainingText.match(datePattern.re);
+      if (dateMatch) {
+        const parsedDate = datePattern.read(dateMatch);
+        if (!isValidDate(parsedDate)) continue;
+        if (!firstDate) firstDate = parsedDate;
+        remainingText = remainingText.slice(dateMatch[0].length).trim();
+        foundDate = true;
         break;
       }
     }
-    if (!hit) break;
+    if (!foundDate) break;
   }
-  return first ? { date: first, rest } : null;
+  return firstDate ? { date: firstDate, rest: remainingText } : null;
 }
 
 /** Amount at the end of a line: 1,234.56 · -1,234.56 · (1,234.56) · 1,234.56 CR · ₱1,234.56 · 1,234.56- */
 const AMOUNT_AT_END = /(?:^|\s)(-|–)?\s*(?:PHP|P|₱)?\s*\(?(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\)?\s*(-|CR|DR)?\s*$/i;
 
 function takeAmount(text: string): { amount: number; credit: boolean; rest: string } | null {
-  const m = text.match(AMOUNT_AT_END);
-  if (!m || m.index === undefined) return null;
-  const value = parseFloat(`${m[2].replace(/,/g, "")}.${m[3]}`);
-  const credit = !!m[1] || /^\(/.test(m[0].trim().replace(/^(PHP|P|₱)\s*/i, "")) || m[4] === "-" || /^CR$/i.test(m[4] ?? "");
-  return { amount: value, credit, rest: text.slice(0, m.index).trim() };
+  const amountMatch = text.match(AMOUNT_AT_END);
+  if (!amountMatch || amountMatch.index === undefined) return null;
+  const amount = parseFloat(`${amountMatch[2].replace(/,/g, "")}.${amountMatch[3]}`);
+  const isCredit =
+    !!amountMatch[1] ||
+    /^\(/.test(amountMatch[0].trim().replace(/^(PHP|P|₱)\s*/i, "")) ||
+    amountMatch[4] === "-" ||
+    /^CR$/i.test(amountMatch[4] ?? "");
+  return { amount, credit: isCredit, rest: text.slice(0, amountMatch.index).trim() };
 }
 
 const SKIP =
@@ -101,13 +120,13 @@ const CATEGORY_RULES: [RegExp, string][] = [
 export function categorize(description: string, type: SoaTxType): string {
   if (type === "payment") return "Payments";
   if (type === "fee" || type === "interest") return "Fees & Interest";
-  for (const [re, cat] of CATEGORY_RULES) if (re.test(description)) return cat;
+  for (const [pattern, category] of CATEGORY_RULES) if (pattern.test(description)) return category;
   return "Others";
 }
 
 /** Tidies a raw merchant string: drops reference numbers, foreign amounts and extra spaces. */
-function cleanDescription(s: string): string {
-  return s
+function cleanDescription(description: string): string {
+  return description
     .replace(/\b(USD|EUR|SGD|JPY|HKD|GBP|AUD|KRW|THB|CNY|MYR)\s*\d[\d,]*(\.\d+)?\b/gi, "")
     .replace(/\b\d[\d,]*\.\d{2}\b/g, "") // stray amounts (e.g. original currency) left in the middle
     .replace(/\b[A-Z]*\d{6,}[A-Z\d]*\b/gi, "") // long reference / card numbers
@@ -117,13 +136,13 @@ function cleanDescription(s: string): string {
     .slice(0, 120);
 }
 
-function txType(desc: string, credit: boolean): SoaTxType {
-  const reversed = CREDIT.test(desc);
+function txType(description: string, credit: boolean): SoaTxType {
+  const isReversed = CREDIT.test(description);
   // Fees and interest first, so "LATE PAYMENT FEE" isn't read as a payment.
-  if (!reversed && !credit && INTEREST.test(desc)) return "interest";
-  if (!reversed && !credit && FEE.test(desc)) return "fee";
-  if (PAYMENT.test(desc) && !FEE.test(desc)) return "payment";
-  if (reversed || credit) return "credit";
+  if (!isReversed && !credit && INTEREST.test(description)) return "interest";
+  if (!isReversed && !credit && FEE.test(description)) return "fee";
+  if (PAYMENT.test(description) && !FEE.test(description)) return "payment";
+  if (isReversed || credit) return "credit";
   return "charge";
 }
 
@@ -149,38 +168,49 @@ const BANKS: [RegExp, string][] = [
 ];
 
 function findDateAfter(text: string, label: RegExp): PartialDate | null {
-  const m = text.match(new RegExp(`(?:${label.source})[^\\n\\dA-Z]*[:\\-]?\\s*([^\\n]{0,40})`, "i"));
-  if (!m) return null;
-  const hit = takeDates(m[m.length - 1]);
-  return hit ? hit.date : null;
+  const dateMatch = text.match(new RegExp(`(?:${label.source})[^\\n\\dA-Z]*[:\\-]?\\s*([^\\n]{0,40})`, "i"));
+  if (!dateMatch) return null;
+  const parsedDate = takeDates(dateMatch[dateMatch.length - 1]);
+  return parsedDate ? parsedDate.date : null;
 }
 
 function findAmountAfter(text: string, label: RegExp): number | null {
-  const m = text.match(new RegExp(`(?:${label.source})[^\\n\\d]{0,30}?(-?\\(?\\d{1,3}(?:,\\d{3})*\\.\\d{2}\\)?)`, "i"));
-  if (!m) return null;
-  return parseFloat(m[m.length - 1].replace(/[(),]/g, ""));
+  const amountMatch = text.match(
+    new RegExp(`(?:${label.source})[^\\n\\d]{0,30}?(-?\\(?\\d{1,3}(?:,\\d{3})*\\.\\d{2}\\)?)`, "i"),
+  );
+  if (!amountMatch) return null;
+  return parseFloat(amountMatch[amountMatch.length - 1].replace(/[(),]/g, ""));
 }
 
-const iso = (p: PartialDate | null, fallbackYear: number) => (p ? `${p.y ?? fallbackYear}-${pad(p.m)}-${pad(p.d)}` : null);
+const toIsoDate = (partialDate: PartialDate | null, fallbackYear: number) =>
+  partialDate
+    ? `${partialDate.year ?? fallbackYear}-${padTwoDigits(partialDate.month)}-${padTwoDigits(partialDate.day)}`
+    : null;
 
-function readMeta(text: string): { meta: SoaMeta; stmt: PartialDate | null } {
-  const stmt = findDateAfter(text, /STATEMENT\s+DATE|CUT-?\s?OFF\s+DATE|STATEMENT\s+PERIOD\s+ENDING|BILLING\s+DATE/);
-  const due = findDateAfter(text, /(PAYMENT\s+)?DUE\s+DATE|PAY\s+ON\s+OR\s+BEFORE/);
-  const year = stmt?.y ?? due?.y ?? new Date().getFullYear();
+function readMeta(text: string): { meta: SoaMeta; statementDate: PartialDate | null } {
+  const statementDate = findDateAfter(
+    text,
+    /STATEMENT\s+DATE|CUT-?\s?OFF\s+DATE|STATEMENT\s+PERIOD\s+ENDING|BILLING\s+DATE/,
+  );
+  const dueDate = findDateAfter(text, /(PAYMENT\s+)?DUE\s+DATE|PAY\s+ON\s+OR\s+BEFORE/);
+  const statementYear = statementDate?.year ?? dueDate?.year ?? new Date().getFullYear();
   // Masked card numbers first (last group = last 4 digits), then "ending in 1234".
-  const card =
+  const cardNumberMatch =
     text.match(/(?:X{4}|\*{4}|#{4})[\s-]?(?:X{4}|\*{4}|#{4})[\s-]?(?:X{4}|\*{4}|#{4})[\s-]?(\d{4})\b/i) ||
     text.match(/\b\d{4}[\s-]?(?:X{4}|\*{4})[\s-]?(?:X{4}|\*{4})[\s-]?(\d{4})\b/i) ||
     text.match(/ENDING\s+(?:IN|WITH)\s*:?\s*(?:X+|\*+)?\s*(\d{4})\b/i);
-  const bank = BANKS.find(([re]) => re.test(text))?.[1] ?? null;
+  const bank = BANKS.find(([bankPattern]) => bankPattern.test(text))?.[1] ?? null;
   return {
-    stmt: stmt ? { ...stmt, y: stmt.y ?? year } : null,
+    statementDate: statementDate ? { ...statementDate, year: statementDate.year ?? statementYear } : null,
     meta: {
       bank,
       cardName: null,
-      last4: card ? card[1] : null,
-      statementDate: iso(stmt, year),
-      dueDate: iso(due, due && stmt && due.m < stmt.m ? year + 1 : year),
+      last4: cardNumberMatch ? cardNumberMatch[1] : null,
+      statementDate: toIsoDate(statementDate, statementYear),
+      dueDate: toIsoDate(
+        dueDate,
+        dueDate && statementDate && dueDate.month < statementDate.month ? statementYear + 1 : statementYear,
+      ),
       totalDue: findAmountAfter(text, /TOTAL\s+(AMOUNT\s+)?DUE|STATEMENT\s+BALANCE|NEW\s+BALANCE|OUTSTANDING\s+BALANCE/),
       minimumDue: findAmountAfter(text, /MINIMUM\s+(AMOUNT\s+)?DUE|MINIMUM\s+PAYMENT/),
       creditLimit: findAmountAfter(text, /CREDIT\s+LIMIT/),
@@ -194,62 +224,62 @@ function readMeta(text: string): { meta: SoaMeta; stmt: PartialDate | null } {
 export function csvToText(csv: string): string {
   return csv
     .split(/\r?\n/)
-    .map((line) => {
+    .map((sourceLine) => {
       const cells: string[] = [];
-      let cur = "";
-      let quoted = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (quoted && line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else quoted = !quoted;
-        } else if (ch === "," && !quoted) {
-          cells.push(cur.trim());
-          cur = "";
-        } else cur += ch;
+      let currentCell = "";
+      let isQuoted = false;
+      for (let characterIndex = 0; characterIndex < sourceLine.length; characterIndex++) {
+        const character = sourceLine[characterIndex];
+        if (character === '"') {
+          if (isQuoted && sourceLine[characterIndex + 1] === '"') {
+            currentCell += '"';
+            characterIndex++;
+          } else isQuoted = !isQuoted;
+        } else if (character === "," && !isQuoted) {
+          cells.push(currentCell.trim());
+          currentCell = "";
+        } else currentCell += character;
       }
-      cells.push(cur.trim());
+      cells.push(currentCell.trim());
       return cells.filter(Boolean).join("   ");
     })
     .join("\n");
 }
 
 export function parseSoa(text: string): SoaResult {
-  const { meta, stmt } = readMeta(text);
-  const stmtYear = stmt?.y ?? new Date().getFullYear();
-  const stmtMonth = stmt?.m ?? 12;
-  const seen = new Set<string>();
+  const { meta, statementDate } = readMeta(text);
+  const statementYear = statementDate?.year ?? new Date().getFullYear();
+  const statementMonth = statementDate?.month ?? 12;
+  const seenTransactions = new Set<string>();
   const transactions: SoaTransaction[] = [];
 
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/\s+/g, " ").trim();
-    if (line.length < 8) continue;
-    const dated = takeDates(line);
-    if (!dated) continue;
-    const amt = takeAmount(dated.rest);
-    if (!amt || amt.amount === 0) continue;
-    const description = cleanDescription(amt.rest);
+  for (const rawLine of text.split(/\r?\n/)) {
+    const lineText = rawLine.replace(/\s+/g, " ").trim();
+    if (lineText.length < 8) continue;
+    const datedLine = takeDates(lineText);
+    if (!datedLine) continue;
+    const parsedAmount = takeAmount(datedLine.rest);
+    if (!parsedAmount || parsedAmount.amount === 0) continue;
+    const description = cleanDescription(parsedAmount.rest);
     if (!description || description.length < 2 || SKIP.test(description)) continue;
 
-    const { m, d } = dated.date;
+    const { month, day } = datedLine.date;
     // No year printed: same year as the statement, or the year before for months after the statement month.
-    const y = dated.date.y ?? (m > stmtMonth ? stmtYear - 1 : stmtYear);
-    const type = txType(description, amt.credit);
+    const year = datedLine.date.year ?? (month > statementMonth ? statementYear - 1 : statementYear);
+    const type = txType(description, parsedAmount.credit);
     const negative = type === "payment" || type === "credit";
-    const t: SoaTransaction = {
-      date: `${y}-${pad(m)}-${pad(d)}`,
+    const transaction: SoaTransaction = {
+      date: `${year}-${padTwoDigits(month)}-${padTwoDigits(day)}`,
       description,
-      amount: Math.round((negative ? -amt.amount : amt.amount) * 100) / 100,
+      amount: Math.round((negative ? -parsedAmount.amount : parsedAmount.amount) * 100) / 100,
       type,
       category: categorize(description, type),
     };
     // Same line printed twice (page headers repeating, etc.)
-    const key = `${t.date}|${t.description}|${t.amount}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    transactions.push(t);
+    const transactionKey = `${transaction.date}|${transaction.description}|${transaction.amount}`;
+    if (seenTransactions.has(transactionKey)) continue;
+    seenTransactions.add(transactionKey);
+    transactions.push(transaction);
   }
 
   return { meta, transactions };
@@ -261,8 +291,8 @@ const DATE_ANYWHERE = new RegExp(
   [
     "\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b",
     "\\b\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?\\b",
-    `\\b${MON}\\s+\\d{1,2}(?:,?\\s+\\d{4})?\\b`,
-    `\\b\\d{1,2}[\\s-]+${MON}(?:[\\s-]+\\d{2,4})?\\b`,
+    `\\b${MONTH_PATTERN}\\s+\\d{1,2}(?:,?\\s+\\d{4})?\\b`,
+    `\\b\\d{1,2}[\\s-]+${MONTH_PATTERN}(?:[\\s-]+\\d{2,4})?\\b`,
   ].join("|"),
   "i",
 );
@@ -273,15 +303,19 @@ const TIME_ONLY = /\b\d{1,2}:\d{2}(?::\d{2})?\s*(AM|PM)?\b/gi;
 const SCREEN_SKIP =
   /\bBALANCE\b|\bAVAILABLE\b|\bTOTAL\b|\bCREDIT\s+LIMIT\b|\bMINIMUM\b|\bDUE\s+DATE\b|\bSTATEMENT\b|\bTRANSACTIONS?\b$|\bHISTORY\b|\bSEE\s+ALL\b|\bFILTER\b|\bSEARCH\b|\bPENDING\b$/i;
 
-function readDateToken(token: string, today: Date): PartialDate | null {
-  const rel = token.match(RELATIVE_DAY);
-  if (rel) {
-    const d = new Date(today);
-    if (/YESTERDAY|KAHAPON/i.test(rel[1])) d.setDate(d.getDate() - 1);
-    return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() };
+function readDateToken(token: string, referenceDate: Date): PartialDate | null {
+  const relativeDateMatch = token.match(RELATIVE_DAY);
+  if (relativeDateMatch) {
+    const relativeDate = new Date(referenceDate);
+    if (/YESTERDAY|KAHAPON/i.test(relativeDateMatch[1])) relativeDate.setDate(relativeDate.getDate() - 1);
+    return {
+      year: relativeDate.getFullYear(),
+      month: relativeDate.getMonth() + 1,
+      day: relativeDate.getDate(),
+    };
   }
-  const hit = takeDates(token);
-  return hit ? hit.date : null;
+  const parsedDate = takeDates(token);
+  return parsedDate ? parsedDate.date : null;
 }
 
 interface ScreenLine {
@@ -290,28 +324,33 @@ interface ScreenLine {
   text: string;
 }
 
-function readScreenLine(raw: string, today: Date): ScreenLine {
-  let line = raw.replace(/\s+/g, " ").replace(TIME_ONLY, " ").trim();
+function readScreenLine(rawLine: string, referenceDate: Date): ScreenLine {
+  let lineText = rawLine.replace(/\s+/g, " ").replace(TIME_ONLY, " ").trim();
   let date: PartialDate | null = null;
-  const rel = line.match(RELATIVE_DAY);
-  const dm = rel ?? line.match(DATE_ANYWHERE);
-  if (dm) {
-    date = readDateToken(dm[0], today);
-    if (date) line = line.replace(dm[0], " ");
+  const relativeDateMatch = lineText.match(RELATIVE_DAY);
+  const dateMatch = relativeDateMatch ?? lineText.match(DATE_ANYWHERE);
+  if (dateMatch) {
+    date = readDateToken(dateMatch[0], referenceDate);
+    if (date) lineText = lineText.replace(dateMatch[0], " ");
   }
   // Use the right-most amount on the line (apps put the amount on the right).
   let amount: ScreenLine["amount"] = null;
-  let last: RegExpExecArray | null = null;
-  let m: RegExpExecArray | null;
+  let lastAmountMatch: RegExpExecArray | null = null;
+  let amountMatch: RegExpExecArray | null;
   AMOUNT_ANYWHERE.lastIndex = 0;
-  while ((m = AMOUNT_ANYWHERE.exec(line))) last = m;
-  if (last) {
-    const sign = last[1] === "+" ? "+" : last[1] ? "-" : "";
-    amount = { value: parseFloat(`${last[2].replace(/[,\s]/g, "")}.${last[3]}`), sign, cr: /^CR$/i.test(last[4] ?? "") };
-    line = line.slice(0, last.index) + " " + line.slice(last.index + last[0].length);
+  while ((amountMatch = AMOUNT_ANYWHERE.exec(lineText))) lastAmountMatch = amountMatch;
+  if (lastAmountMatch) {
+    const sign = lastAmountMatch[1] === "+" ? "+" : lastAmountMatch[1] ? "-" : "";
+    amount = {
+      value: parseFloat(`${lastAmountMatch[2].replace(/[,\s]/g, "")}.${lastAmountMatch[3]}`),
+      sign,
+      cr: /^CR$/i.test(lastAmountMatch[4] ?? ""),
+    };
+    lineText =
+      lineText.slice(0, lastAmountMatch.index) + " " + lineText.slice(lastAmountMatch.index + lastAmountMatch[0].length);
   }
-  const text = cleanDescription(line.replace(/[|•·»>]+/g, " "));
-  return { date, amount, text: /[A-Za-z]{2,}/.test(text) ? text : "" };
+  const description = cleanDescription(lineText.replace(/[|•·»>]+/g, " "));
+  return { date, amount, text: /[A-Za-z]{2,}/.test(description) ? description : "" };
 }
 
 /**
@@ -319,74 +358,92 @@ function readScreenLine(raw: string, today: Date): ScreenLine {
  * date can sit on one line or across two or three lines, and a date can be a header above a
  * group of transactions ("Dec 10", "Today"). The user reviews everything afterwards.
  */
-export function parseScreenshotText(text: string, today: Date = new Date()): SoaTransaction[] {
+export function parseScreenshotText(text: string, referenceDate: Date = new Date()): SoaTransaction[] {
   const lines = text
     .split(/\r?\n/)
-    .map((l) => readScreenLine(l, today))
-    .filter((l) => l.date || l.amount || l.text);
+    .map((lineText) => readScreenLine(lineText, referenceDate))
+    .filter((screenLine) => screenLine.date || screenLine.amount || screenLine.text);
 
   // Do dates come before their transactions (headers) or after them (subtitle under merchant)?
-  const firstDate = lines.findIndex((l) => l.date && !l.amount);
-  const firstAmount = lines.findIndex((l) => l.amount);
-  const datesFirst = firstDate !== -1 && (firstAmount === -1 || firstDate <= firstAmount);
+  const firstDateLineIndex = lines.findIndex((screenLine) => screenLine.date && !screenLine.amount);
+  const firstAmountLineIndex = lines.findIndex((screenLine) => screenLine.amount);
+  const datesFirst =
+    firstDateLineIndex !== -1 && (firstAmountLineIndex === -1 || firstDateLineIndex <= firstAmountLineIndex);
   // Only treat "+" as money in if the list also uses "-" (bank-app style), else signs are ambiguous.
-  const usesBothSigns = lines.some((l) => l.amount?.sign === "+") && lines.some((l) => l.amount?.sign === "-");
+  const usesBothSigns =
+    lines.some((screenLine) => screenLine.amount?.sign === "+") && lines.some((screenLine) => screenLine.amount?.sign === "-");
 
-  const out: SoaTransaction[] = [];
+  const transactions: SoaTransaction[] = [];
   let currentDate: PartialDate | null = null;
-  let lastText = "";
-  let pending: { desc: string; amount: NonNullable<ScreenLine["amount"]>; date: PartialDate | null } | null = null;
+  let previousDescription = "";
+  let pendingTransaction: {
+    description: string;
+    amount: NonNullable<ScreenLine["amount"]>;
+    date: PartialDate | null;
+  } | null = null;
 
-  const emit = (p: NonNullable<typeof pending>, date: PartialDate | null) => {
-    const d = date ?? currentDate;
-    if (!d || !p.desc || SCREEN_SKIP.test(p.desc) || p.amount.value === 0) return;
-    let y = d.y ?? today.getFullYear();
-    const candidate = new Date(y, d.m - 1, d.d);
-    if (!d.y && candidate > today) y -= 1; // "Dec 28" seen in January = last year
-    const credit = p.amount.cr || (usesBothSigns && p.amount.sign === "+");
-    const type = txType(p.desc, credit);
-    const negative = type === "payment" || type === "credit";
-    out.push({
-      date: `${y}-${pad(d.m)}-${pad(d.d)}`,
-      description: p.desc,
-      amount: Math.round((negative ? -p.amount.value : p.amount.value) * 100) / 100,
+  const emitTransaction = (
+    transaction: NonNullable<typeof pendingTransaction>,
+    transactionDate: PartialDate | null,
+  ) => {
+    const resolvedDate = transactionDate ?? currentDate;
+    if (
+      !resolvedDate ||
+      !transaction.description ||
+      SCREEN_SKIP.test(transaction.description) ||
+      transaction.amount.value === 0
+    ) return;
+    let year = resolvedDate.year ?? referenceDate.getFullYear();
+    const candidateDate = new Date(year, resolvedDate.month - 1, resolvedDate.day);
+    if (!resolvedDate.year && candidateDate > referenceDate) year -= 1; // "Dec 28" seen in January = last year
+    const isCredit = transaction.amount.cr || (usesBothSigns && transaction.amount.sign === "+");
+    const type = txType(transaction.description, isCredit);
+    const isNegativeAmount = type === "payment" || type === "credit";
+    transactions.push({
+      date: `${year}-${padTwoDigits(resolvedDate.month)}-${padTwoDigits(resolvedDate.day)}`,
+      description: transaction.description,
+      amount: Math.round((isNegativeAmount ? -transaction.amount.value : transaction.amount.value) * 100) / 100,
       type,
-      category: categorize(p.desc, type),
+      category: categorize(transaction.description, type),
     });
   };
 
-  for (const l of lines) {
-    const pureDate = l.date && !l.amount && !l.text;
-    if (pending && !datesFirst && pureDate) {
-      emit(pending, l.date);
-      pending = null;
+  for (const screenLine of lines) {
+    const isDateOnlyLine = screenLine.date && !screenLine.amount && !screenLine.text;
+    if (pendingTransaction && !datesFirst && isDateOnlyLine) {
+      emitTransaction(pendingTransaction, screenLine.date);
+      pendingTransaction = null;
       continue;
     }
-    if (pending) {
-      emit(pending, pending.date);
-      pending = null;
+    if (pendingTransaction) {
+      emitTransaction(pendingTransaction, pendingTransaction.date);
+      pendingTransaction = null;
     }
-    if (l.date && (datesFirst || !l.amount)) currentDate = l.date;
-    if (l.amount) {
-      const desc = l.text || lastText;
-      pending = { desc, amount: l.amount, date: l.amount && l.date ? l.date : null };
-      lastText = "";
-      if (datesFirst || l.date) {
-        emit(pending, pending.date);
-        pending = null;
+    if (screenLine.date && (datesFirst || !screenLine.amount)) currentDate = screenLine.date;
+    if (screenLine.amount) {
+      const description = screenLine.text || previousDescription;
+      pendingTransaction = {
+        description,
+        amount: screenLine.amount,
+        date: screenLine.date ? screenLine.date : null,
+      };
+      previousDescription = "";
+      if (datesFirst || screenLine.date) {
+        emitTransaction(pendingTransaction, pendingTransaction.date);
+        pendingTransaction = null;
       }
-    } else if (l.text) {
-      lastText = l.text;
+    } else if (screenLine.text) {
+      previousDescription = screenLine.text;
     }
   }
-  if (pending) emit(pending, pending.date);
+  if (pendingTransaction) emitTransaction(pendingTransaction, pendingTransaction.date);
 
   // Overlapping screenshots repeat lines; keep one of each.
-  const seen = new Set<string>();
-  return out.filter((t) => {
-    const k = `${t.date}|${t.description}|${t.amount}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
+  const seenTransactions = new Set<string>();
+  return transactions.filter((transaction) => {
+    const transactionKey = `${transaction.date}|${transaction.description}|${transaction.amount}`;
+    if (seenTransactions.has(transactionKey)) return false;
+    seenTransactions.add(transactionKey);
     return true;
   });
 }

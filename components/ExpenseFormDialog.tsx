@@ -17,11 +17,12 @@ interface Props {
   defaultCardId: string;
   saving: boolean;
   onClose: () => void;
-  onSave: (e: Expense, isNew: boolean) => Promise<void>;
-  onDelete: (e: Expense) => void;
+  onSave: (expenseToSave: Expense, isNewExpense: boolean) => Promise<void>;
+  onDelete: (expenseToDelete: Expense) => void;
 }
 
-const blank = (cardId: string): Expense => ({
+/** Creates an empty expense record initialized with today's date and the selected card. */
+const createBlankExpense = (cardId: string): Expense => ({
   id: "",
   date: ymd(today()),
   cardId,
@@ -34,30 +35,42 @@ const blank = (cardId: string): Expense => ({
   added: "",
 });
 
+/** Renders the expense editor and sends validated changes to its parent callbacks. */
 export function ExpenseFormDialog({ open, expense, cards, defaultCardId, saving, onClose, onSave, onDelete }: Props) {
-  const [form, setForm] = useState<Expense>(blank(defaultCardId));
-  const [amount, setAmount] = useState("");
-  const [error, setError] = useState("");
+  const [expenseForm, setExpenseForm] = useState<Expense>(createBlankExpense(defaultCardId));
+  const [amountInput, setAmountInput] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    const e = expense ?? blank(defaultCardId);
-    setForm(e);
-    setAmount(expense ? String(expense.amount) : "");
-    setError("");
+    const currentExpense = expense ?? createBlankExpense(defaultCardId);
+    setExpenseForm(currentExpense);
+    setAmountInput(expense ? String(expense.amount) : "");
+    setErrorMessage("");
   }, [open, expense, defaultCardId]);
 
-  const set = <K extends keyof Expense>(k: K, v: Expense[K]) => setForm((f) => ({ ...f, [k]: v }));
+  /** Updates one typed expense field while preserving the other form values. */
+  const updateFormField = <K extends keyof Expense>(fieldName: K, value: Expense[K]) =>
+    setExpenseForm((currentForm) => ({ ...currentForm, [fieldName]: value }));
 
-  async function submit(ev: FormEvent) {
-    ev.preventDefault();
-    const n = parseFloat(amount);
-    if (!form.merchant.trim() || isNaN(n)) return setError("Kulang pa: merchant at halaga.");
+  /** Validates and saves the expense, showing any save error in the dialog. */
+  async function handleSubmit(submitEvent: FormEvent) {
+    submitEvent.preventDefault();
+    const parsedAmount = parseFloat(amountInput);
+    if (!expenseForm.merchant.trim() || isNaN(parsedAmount)) return setErrorMessage("Kulang pa: merchant at halaga.");
     try {
-      await onSave({ ...form, merchant: form.merchant.trim(), amount: n, id: form.id || newId("e_") }, !expense);
+      await onSave(
+        {
+          ...expenseForm,
+          merchant: expenseForm.merchant.trim(),
+          amount: parsedAmount,
+          id: expenseForm.id || newId("e_"),
+        },
+        !expense,
+      );
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch (caughtError) {
+      setErrorMessage(caughtError instanceof Error ? caughtError.message : String(caughtError));
     }
   }
 
@@ -81,39 +94,39 @@ export function ExpenseFormDialog({ open, expense, cards, defaultCardId, saving,
         </>
       }
     >
-      <form id="expense-form" onSubmit={submit} className="flex flex-col gap-3.5">
+      <form id="expense-form" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Petsa">
-            <Input type="date" required value={form.date} onChange={(e) => set("date", e.target.value)} />
+            <Input type="date" required value={expenseForm.date} onChange={(event) => updateFormField("date", event.target.value)} />
           </Field>
           <Field label="Halaga (₱)">
-            <Input type="number" step="0.01" inputMode="decimal" required placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Input type="number" step="0.01" inputMode="decimal" required placeholder="0.00" value={amountInput} onChange={(event) => setAmountInput(event.target.value)} />
           </Field>
         </div>
         <Field label="Merchant / saan">
-          <Input required placeholder="hal. Puregold" value={form.merchant} onChange={(e) => set("merchant", e.target.value)} />
+          <Input required placeholder="hal. Puregold" value={expenseForm.merchant} onChange={(event) => updateFormField("merchant", event.target.value)} />
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Card">
             <Dropdown
               ariaLabel="Card"
-              value={form.cardId}
-              onChange={(v) => set("cardId", v)}
+              value={expenseForm.cardId}
+              onChange={(cardId) => updateFormField("cardId", cardId)}
               options={[
-                ...cards.map((c) => ({ value: c.id, label: c.name || c.bank || "Card", hint: cardHint(c) })),
+                ...cards.map((card) => ({ value: card.id, label: card.name || card.bank || "Card", hint: cardHint(card) })),
                 { value: "", label: "Walang card / cash" },
               ]}
             />
           </Field>
           <Field label="Category">
-            <Dropdown ariaLabel="Category" value={form.category} onChange={(v) => set("category", v)} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />
+            <Dropdown ariaLabel="Category" value={expenseForm.category} onChange={(category) => updateFormField("category", category)} options={CATEGORIES.map((category) => ({ value: category, label: category }))} />
           </Field>
         </div>
         <Field label="Status" className="sm:w-1/2">
           <Dropdown
             ariaLabel="Status"
-            value={form.status}
-            onChange={(v) => set("status", v === "Paid" ? "Paid" : "Unpaid")}
+            value={expenseForm.status}
+            onChange={(status) => updateFormField("status", status === "Paid" ? "Paid" : "Unpaid")}
             options={[
               { value: "Unpaid", label: "Unpaid", hint: "Kasama sa utang" },
               { value: "Paid", label: "Paid", hint: "Bayad na" },
@@ -121,10 +134,10 @@ export function ExpenseFormDialog({ open, expense, cards, defaultCardId, saving,
           />
         </Field>
         <Field label="Notes">
-          <Textarea placeholder="Opsyonal" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+          <Textarea placeholder="Opsyonal" value={expenseForm.notes} onChange={(event) => updateFormField("notes", event.target.value)} />
         </Field>
         <Hint>Gumamit ng minus (−) para sa payment o refund.</Hint>
-        <FormError>{error}</FormError>
+        <FormError>{errorMessage}</FormError>
       </form>
     </Dialog>
   );

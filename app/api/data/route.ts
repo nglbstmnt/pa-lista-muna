@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const { cards, expenses } = await readAll(user.userId);
     return ok({ configured: true, cards, expenses } satisfies DataResponse);
-  } catch (err) {
-    return ok({ configured: false, missing: [], error: err instanceof Error ? err.message : String(err) } satisfies DataResponse);
+  } catch (error) {
+    return ok({ configured: false, missing: [], error: error instanceof Error ? error.message : String(error) } satisfies DataResponse);
   }
 }

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/** The "BAWAL UTANG" stamp — shown only on a card that is over its limit. */
+/** Renders a decorative warning stamp, used on cards that exceed their limit. */
 export function Stamp({ className, children = "BAWAL UTANG", size = "md" }: { className?: string; children?: string; size?: "md" | "sm" }) {
   return (
     <div

@@ -23,9 +23,9 @@ export async function getDb() {
   if (!ready) {
     ready = (async () => {
       for (const stmt of schema.CREATE_SQL) await sql.query(stmt);
-    })().catch((err) => {
+    })().catch((caughtError) => {
       ready = null;
-      throw err;
+      throw caughtError;
     });
   }
   await ready;

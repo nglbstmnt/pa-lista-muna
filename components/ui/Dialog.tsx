@@ -14,22 +14,22 @@ export interface DialogProps {
   hideClose?: boolean;
 }
 
-/** Native <dialog> with the yellow signboard header. */
+/** Renders a native modal dialog with a shared header, content area, and optional footer. */
 export function Dialog({ open, onClose, title, children, footer, wide, hideClose }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    const dialogElement = dialogRef.current;
+    if (!dialogElement) return;
+    if (open && !dialogElement.open) dialogElement.showModal();
+    if (!open && dialogElement.open) dialogElement.close();
   }, [open]);
 
   return (
     <dialog
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
+      ref={dialogRef}
+      onCancel={(cancelEvent) => {
+        cancelEvent.preventDefault();
         onClose();
       }}
       className={cn(

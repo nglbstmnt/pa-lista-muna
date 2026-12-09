@@ -7,38 +7,40 @@ import { Button } from "../ui/Button";
 
 export const SOA_ACCEPT = ".pdf,.csv,.txt,image/png,image/jpeg,image/webp";
 
+/** Renders a file drop area and clipboard action, forwarding files or read errors to its parent. */
 export function Dropzone({ onFiles, onError }: { onFiles: (files: File[]) => void; onError?: (message: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [pasteSupported] = useState(canReadClipboard);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
+  /** Reads clipboard screenshots and forwards either the files or an error to the parent. */
   async function pasteFromClipboard() {
     try {
       onFiles(await readClipboardImages());
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : String(err));
+    } catch (caughtError) {
+      onError?.(caughtError instanceof Error ? caughtError.message : String(caughtError));
     }
   }
   return (
     <>
       <button
         type="button"
-        onClick={() => input.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
+        onClick={() => fileInputRef.current?.click()}
+        onDragOver={(dragEvent) => {
+          dragEvent.preventDefault();
+          setIsDraggingOver(true);
         }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          const files = Array.from(e.dataTransfer.files);
+        onDragLeave={() => setIsDraggingOver(false)}
+        onDrop={(dropEvent) => {
+          dropEvent.preventDefault();
+          setIsDraggingOver(false);
+          const files = Array.from(dropEvent.dataTransfer.files);
           if (files.length) onFiles(files);
         }}
         className={cn(
           "rounded-[18px] border-[2.5px] border-dashed border-tinta p-7 text-center transition",
-          over ? "bg-tindahan/30" : "bg-white hover:bg-tindahan/10",
+          isDraggingOver ? "bg-tindahan/30" : "bg-white hover:bg-tindahan/10",
         )}
       >
         <span className="block font-display text-[22px] font-bold">Ilagay dito ang SOA o screenshot</span>
@@ -64,14 +66,14 @@ export function Dropzone({ onFiles, onError }: { onFiles: (files: File[]) => voi
         )}
       </div>
       <input
-        ref={input}
+        ref={fileInputRef}
         type="file"
         accept={SOA_ACCEPT}
         multiple
         hidden
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? []);
-          e.target.value = "";
+        onChange={(changeEvent) => {
+          const files = Array.from(changeEvent.target.files ?? []);
+          changeEvent.target.value = "";
           if (files.length) onFiles(files);
         }}
       />

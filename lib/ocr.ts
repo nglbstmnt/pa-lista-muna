@@ -14,7 +14,7 @@ interface TesseractGlobal {
   createWorker(
     langs: string,
     oem?: number,
-    options?: { logger?: (m: { status: string; progress: number }) => void },
+    options?: { logger?: (message: { status: string; progress: number }) => void },
   ): Promise<TesseractWorker>;
 }
 
@@ -25,32 +25,35 @@ declare global {
 }
 
 let worker: Promise<TesseractWorker> | null = null;
-let report: ((status: string, progress: number) => void) | null = null;
+let reportProgress: ((status: string, progress: number) => void) | null = null;
 
 function loadScript(): Promise<TesseractGlobal> {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
   return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = SCRIPT;
-    s.async = true;
-    s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR engine failed to start.")));
-    s.onerror = () => reject(new Error("Hindi ma-download ang OCR engine. Tingnan ang internet connection mo."));
-    document.head.appendChild(s);
+    const scriptElement = document.createElement("script");
+    scriptElement.src = SCRIPT;
+    scriptElement.async = true;
+    scriptElement.onload = () =>
+      window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR engine failed to start."));
+    scriptElement.onerror = () => reject(new Error("Hindi ma-download ang OCR engine. Tingnan ang internet connection mo."));
+    document.head.appendChild(scriptElement);
   });
 }
 
 async function getWorker(): Promise<TesseractWorker> {
   if (!worker) {
     worker = (async () => {
-      const T = await loadScript();
-      const w = await T.createWorker("eng", 1, { logger: (m) => report?.(m.status, m.progress) });
+      const tesseract = await loadScript();
+      const workerInstance = await tesseract.createWorker("eng", 1, {
+        logger: (message) => reportProgress?.(message.status, message.progress),
+      });
       // Treat each screenshot as one block of rows, so a merchant and the amount on its right
       // stay on the same line; keep the spacing between columns.
-      await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
-      return w;
-    })().catch((err) => {
+      await workerInstance.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
+      return workerInstance;
+    })().catch((caughtError) => {
       worker = null;
-      throw err;
+      throw caughtError;
     });
   }
   return worker;
@@ -59,18 +62,18 @@ async function getWorker(): Promise<TesseractWorker> {
 /** Reads the text of each image in turn. `onProgress` gets the image number and 0–1 progress. */
 export async function ocrImages(files: File[], onProgress: (index: number, total: number, progress: number, loading: boolean) => void): Promise<string[]> {
   const texts: string[] = [];
-  let current = 0;
-  report = (status, progress) => onProgress(current, files.length, progress, !/recogniz/i.test(status));
+  let currentImageIndex = 0;
+  reportProgress = (status, progress) => onProgress(currentImageIndex, files.length, progress, !/recogniz/i.test(status));
   try {
-    const w = await getWorker();
-    for (let i = 0; i < files.length; i++) {
-      current = i;
-      onProgress(i, files.length, 0, false);
-      const { data } = await w.recognize(files[i]);
+    const workerInstance = await getWorker();
+    for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+      currentImageIndex = fileIndex;
+      onProgress(fileIndex, files.length, 0, false);
+      const { data } = await workerInstance.recognize(files[fileIndex]);
       texts.push(data.text);
     }
   } finally {
-    report = null;
+    reportProgress = null;
   }
   return texts;
 }

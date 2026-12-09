@@ -11,17 +11,17 @@ interface Props {
   expenses: Expense[];
   cards: Card[];
   hasAny: boolean;
-  onSelect: (e: Expense) => void;
+  onSelect: (expense: Expense) => void;
 }
 
-const PAGE = 60;
+const INITIAL_PAGE_SIZE = 60;
 
-/** The lined notebook page that holds the expense list. */
+/** Returns a paginated, lined expense list with totals; displayed in the dashboard. */
 export function Kuwaderno({ title, expenses, cards, hasAny, onSelect }: Props) {
-  const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [title]);
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const total = expenses.reduce((a, e) => a + e.amount, 0);
+  const [visibleExpenseCount, setVisibleExpenseCount] = useState(INITIAL_PAGE_SIZE);
+  useEffect(() => setVisibleExpenseCount(INITIAL_PAGE_SIZE), [title]);
+  const cardsById = new Map(cards.map((card) => [card.id, card]));
+  const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
 
   return (
     <div className="kuwaderno overflow-hidden rounded-[20px] border-[1.5px] border-tinta pb-2">
@@ -38,13 +38,15 @@ export function Kuwaderno({ title, expenses, cards, hasAny, onSelect }: Props) {
       ) : (
         <>
           <ul>
-            {expenses.slice(0, shown).map((e) => (
-              <ExpenseRow key={e.id} expense={e} card={byId.get(e.cardId)} onClick={() => onSelect(e)} />
+            {expenses.slice(0, visibleExpenseCount).map((expense) => (
+              <ExpenseRow key={expense.id} expense={expense} card={cardsById.get(expense.cardId)} onClick={() => onSelect(expense)} />
             ))}
           </ul>
-          {expenses.length > shown && (
+          {expenses.length > visibleExpenseCount && (
             <div className="mt-2 pl-[62px]">
-              <Button onClick={() => setShown((n) => n + 100)}>Ipakita pa ({expenses.length - shown})</Button>
+              <Button onClick={() => setVisibleExpenseCount((currentCount) => currentCount + 100)}>
+                Ipakita pa ({expenses.length - visibleExpenseCount})
+              </Button>
             </div>
           )}
           <div className="flex items-center justify-between pt-3 pr-5 pb-1 pl-[62px]">

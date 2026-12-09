@@ -15,7 +15,7 @@ export const cards = pgTable(
     notes: text("notes").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("cards_user_idx").on(t.userId)],
+  (table) => [index("cards_user_idx").on(table.userId)],
 );
 
 export const expenses = pgTable(
@@ -33,7 +33,10 @@ export const expenses = pgTable(
     notes: text("notes").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("expenses_user_date_idx").on(t.userId, t.date), index("expenses_card_idx").on(t.cardId)],
+  (table) => [
+    index("expenses_user_date_idx").on(table.userId, table.date),
+    index("expenses_card_idx").on(table.cardId),
+  ],
 );
 
 /**

@@ -12,6 +12,7 @@ interface Props {
   onChange: (next: Partial<Filters>) => void;
 }
 
+/** Renders month, card, category, and merchant filters for the expense list. */
 export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
   return (
     <div role="group" aria-label="Filters" className="mb-3.5 flex flex-wrap gap-2.5">
@@ -20,7 +21,7 @@ export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
           ariaLabel="Buwan"
           value={filters.month}
           onChange={(month) => onChange({ month })}
-          options={[...months.map((m) => ({ value: m, label: monthLabel(m) })), { value: "all", label: "Lahat ng buwan" }]}
+          options={[...months.map((month) => ({ value: month, label: monthLabel(month) })), { value: "all", label: "Lahat ng buwan" }]}
         />
       </div>
       <div className="w-[calc(50%-5px)] sm:w-52">
@@ -30,7 +31,7 @@ export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
           onChange={(card) => onChange({ card })}
           options={[
             { value: "all", label: "Lahat ng card" },
-            ...cards.map((c) => ({ value: c.id, label: c.name || c.bank || "Card", hint: cardHint(c) })),
+            ...cards.map((card) => ({ value: card.id, label: card.name || card.bank || "Card", hint: cardHint(card) })),
             { value: "none", label: "Walang card", hint: "Cash" },
           ]}
         />
@@ -40,7 +41,7 @@ export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
           ariaLabel="Category"
           value={filters.category}
           onChange={(category) => onChange({ category })}
-          options={[{ value: "all", label: "Lahat ng category" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
+          options={[{ value: "all", label: "Lahat ng category" }, ...CATEGORIES.map((category) => ({ value: category, label: category }))]}
         />
       </div>
       <Input
@@ -49,7 +50,7 @@ export function ExpenseFilters({ filters, months, cards, onChange }: Props) {
         placeholder="Hanapin ang merchant…"
         className="w-auto flex-[1_1_180px]"
         value={filters.query}
-        onChange={(e) => onChange({ query: e.target.value })}
+        onChange={(event) => onChange({ query: event.target.value })}
       />
     </div>
   );

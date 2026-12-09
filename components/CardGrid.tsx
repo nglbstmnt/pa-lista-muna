@@ -13,20 +13,21 @@ interface Props {
   onAdd: () => void;
 }
 
+/** Renders the card collection and add-card action, used by the dashboard. */
 export function CardGrid({ cards, expenses, selectedCard, onView, onMarkPaid, onEdit, onAdd }: Props) {
   return (
     <section aria-labelledby="cards-h" className="mx-auto max-w-[1240px] px-[max(4vw,16px)]">
       <SectionHeading id="cards-h" title="Mga card mo" note={cards.length ? undefined : "Wala pang card — o mag-upload ng SOA, ako na ang gagawa."} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-        {cards.map((c) => (
+        {cards.map((card) => (
           <CreditCardTile
-            key={c.id}
-            card={c}
-            stats={cardStats(c, expenses)}
-            selected={selectedCard === c.id}
-            onView={() => onView(c)}
-            onMarkPaid={() => onMarkPaid(c)}
-            onEdit={() => onEdit(c)}
+            key={card.id}
+            card={card}
+            stats={cardStats(card, expenses)}
+            selected={selectedCard === card.id}
+            onView={() => onView(card)}
+            onMarkPaid={() => onMarkPaid(card)}
+            onEdit={() => onEdit(card)}
           />
         ))}
         <button

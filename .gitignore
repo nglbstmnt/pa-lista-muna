@@ -10,3 +10,4 @@ public/pdf.worker.min.mjs
 # Local-only folders (never pushed)
 /Claude outputs/
 /Project files/
+/.github/memory/

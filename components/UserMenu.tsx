@@ -4,43 +4,46 @@ import { useEffect, useRef, useState } from "react";
 import type { SessionUser } from "@/lib/types";
 import { SignOutButton } from "./auth/SignOutButton";
 
-/** Google avatar with a small menu holding the account email and "Mag-sign out". */
+/** Renders the user's avatar and account menu, including the sign-out action. */
 export function UserMenu({ user }: { user: SessionUser }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
+    if (!isMenuOpen) return;
+    /** Closes the account menu when a mouse click lands outside its container. */
+    const closeOnOutsideClick = (mouseEvent: MouseEvent) =>
+      !menuRef.current?.contains(mouseEvent.target as Node) && setIsMenuOpen(false);
+    /** Closes the account menu when the user presses Escape. */
+    const closeOnEscape = (keyboardEvent: KeyboardEvent) => keyboardEvent.key === "Escape" && setIsMenuOpen(false);
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open]);
+  }, [isMenuOpen]);
 
-  const initial = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
+  const avatarInitial = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={menuRef} className="relative">
       <button
         type="button"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={isMenuOpen}
         aria-label={`Account: ${user.email ?? user.name ?? ""}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setIsMenuOpen((isOpen) => !isOpen)}
         className="grid size-11 place-items-center overflow-hidden rounded-full border-[1.5px] border-tinta bg-papel font-display text-lg font-extrabold"
       >
         {user.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={user.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
         ) : (
-          initial
+          avatarInitial
         )}
       </button>
-      {open && (
+      {isMenuOpen && (
         <div role="menu" className="absolute right-0 z-40 mt-2 w-64 rounded-2xl border-[1.5px] border-tinta bg-white p-3 text-tinta shadow-lg">
           <p className="truncate font-semibold">{user.name || "Ikaw"}</p>
           <p className="truncate text-sm text-muted">{user.email}</p>

@@ -10,10 +10,10 @@ interface Props {
   onRead: () => void;
 }
 
-/** Thumbnails of pasted/dropped screenshots waiting to be read, like photos clipped to the notebook. */
+/** Renders removable screenshot previews and actions for reading or clearing the queued files. */
 export function ScreenshotTray({ files, onRemove, onClear, onRead }: Props) {
-  const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
-  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  const imageUrls = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
+  useEffect(() => () => imageUrls.forEach((imageUrl) => URL.revokeObjectURL(imageUrl)), [imageUrls]);
 
   if (!files.length) return null;
   return (
@@ -28,19 +28,19 @@ export function ScreenshotTray({ files, onRemove, onClear, onRead }: Props) {
         </button>
       </div>
       <ul className="flex gap-3 overflow-x-auto pt-2 pr-2 pb-1">
-        {files.map((f, i) => (
-          <li key={`${f.name}-${i}`} className="relative flex-none">
+        {files.map((file, fileIndex) => (
+          <li key={`${file.name}-${fileIndex}`} className="relative flex-none">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={urls[i]}
-              alt={`Screenshot ${i + 1}`}
+              src={imageUrls[fileIndex]}
+              alt={`Screenshot ${fileIndex + 1}`}
               className="h-36 w-24 rounded-xl border-[1.5px] border-tinta bg-white object-contain object-top shadow-[3px_3px_0_#1A1714]"
             />
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-tinta px-2 py-0.5 text-[11px] font-semibold text-papel">{i + 1}</span>
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-tinta px-2 py-0.5 text-[11px] font-semibold text-papel">{fileIndex + 1}</span>
             <button
               type="button"
-              onClick={() => onRemove(i)}
-              aria-label={`Alisin ang screenshot ${i + 1}`}
+              onClick={() => onRemove(fileIndex)}
+              aria-label={`Alisin ang screenshot ${fileIndex + 1}`}
               className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border-[1.5px] border-tinta bg-papel text-base leading-none font-bold hover:bg-tindahan"
             >
               ×

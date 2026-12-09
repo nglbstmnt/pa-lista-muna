@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 
+/** Renders a labeled summary value with supporting text and an optional warning style. */
 export function StatTile({ label, value, sub, warn }: { label: string; value: string; sub: string; warn?: boolean }) {
   return (
     <div className="rounded-[20px] border-[1.5px] border-tinta bg-white px-5 py-4">

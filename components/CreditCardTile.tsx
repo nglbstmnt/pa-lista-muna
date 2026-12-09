@@ -15,7 +15,7 @@ interface Props {
   onEdit: () => void;
 }
 
-/** ₱12,480.50 with the centavos set smaller, like a price tag. */
+/** Returns a formatted peso amount with smaller centavos, used for card balances. */
 function PesoAmount({ value }: { value: number }) {
   const [whole, cents] = peso(value, true).split(".");
   return (
@@ -26,6 +26,7 @@ function PesoAmount({ value }: { value: number }) {
   );
 }
 
+/** Returns a due-status chip when the card balance or due date needs attention. */
 function DueChip({ stats }: { stats: CardStats }) {
   if (stats.balance <= 0) return <Chip>Bayad na</Chip>;
   if (stats.daysToDue == null) return null;
@@ -34,7 +35,7 @@ function DueChip({ stats }: { stats: CardStats }) {
   return <Chip tone="paper">Due in {stats.daysToDue} days</Chip>;
 }
 
-/** One credit card summary: balance, limit used, cycle spend and due date. */
+/** Returns a card summary tile with balance and actions; rendered by CardGrid. */
 export function CreditCardTile({ card, stats, selected, onView, onMarkPaid, onEdit }: Props) {
   const over = stats.overLimit;
   const actionBtn = cn(

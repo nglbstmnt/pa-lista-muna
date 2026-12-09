@@ -22,171 +22,188 @@ import { UploadTile } from "./UploadTile";
 import { useConfirm } from "./ui/Confirm";
 import { useToast } from "./ui/Toast";
 
+/** Composes the main expense-tracking screen and connects its UI to application data. */
 export function Dashboard({ user }: { user: SessionUser }) {
-  const pl = usePaLista();
+  const paLista = usePaLista();
   const toast = useToast();
   const confirm = useConfirm();
 
   const [filters, setFilters] = useState<Filters>({ month: monthKey(today()), card: "all", category: "all", query: "" });
-  const [expenseDlg, setExpenseDlg] = useState<{ open: boolean; expense: Expense | null }>({ open: false, expense: null });
-  const [cardDlg, setCardDlg] = useState<{ open: boolean; card: Card | null }>({ open: false, card: null });
-  const [soaDlg, setSoaDlg] = useState<{ open: boolean; files: File[] }>({ open: false, files: [] });
+  const [expenseDialogState, setExpenseDialogState] = useState<{ open: boolean; expense: Expense | null }>({ open: false, expense: null });
+  const [cardDialogState, setCardDialogState] = useState<{ open: boolean; card: Card | null }>({ open: false, card: null });
+  const [soaDialogState, setSoaDialogState] = useState<{ open: boolean; files: File[] }>({ open: false, files: [] });
 
   // Pasting a screenshot on the dashboard (no dialog open) opens the upload with it.
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
+    /** Opens the SOA uploader for pasted screenshots when no dialog is active. */
+    const onPaste = (pasteEvent: ClipboardEvent) => {
       if (document.querySelector("dialog[open]")) return; // an open dialog handles its own paste
-      const images = imagesFromDataTransfer(e.clipboardData);
-      if (!images.length || pl.setup) return;
-      e.preventDefault();
-      setSoaDlg({ open: true, files: images });
+      const images = imagesFromDataTransfer(pasteEvent.clipboardData);
+      if (!images.length || paLista.setup) return;
+      pasteEvent.preventDefault();
+      setSoaDialogState({ open: true, files: images });
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [pl.setup]);
+  }, [paLista.setup]);
 
-  const ready = !pl.setup && !pl.loading;
-  const connected = !pl.setup;
-  const updateFilters = (next: Partial<Filters>) => setFilters((f) => ({ ...f, ...next }));
+  const ready = !paLista.setup && !paLista.loading;
+  const connected = !paLista.setup;
+  /** Merges partial filter updates without discarding the other active filters. */
+  const updateFilters = (filterChanges: Partial<Filters>) =>
+    setFilters((currentFilters) => ({ ...currentFilters, ...filterChanges }));
 
   const months = useMemo(() => {
-    const set = new Set(pl.expenses.map((e) => e.date.slice(0, 7)).filter(Boolean));
-    set.add(monthKey(today()));
-    return [...set].sort().reverse();
-  }, [pl.expenses]);
+    const expenseMonths = new Set(paLista.expenses.map((expense) => expense.date.slice(0, 7)).filter(Boolean));
+    expenseMonths.add(monthKey(today()));
+    return [...expenseMonths].sort().reverse();
+  }, [paLista.expenses]);
 
-  const visible = useMemo(() => filterExpenses(pl.expenses, pl.cards, filters), [pl.expenses, pl.cards, filters]);
+  const visibleExpenses = useMemo(
+    () => filterExpenses(paLista.expenses, paLista.cards, filters),
+    [paLista.expenses, paLista.cards, filters],
+  );
   const tallyMonth = filters.month === "all" ? monthKey(today()) : filters.month;
-  const totals = useMemo(() => categoryTotals(pl.expenses, tallyMonth, filters.card), [pl.expenses, tallyMonth, filters.card]);
-  const selected = pl.cards.find((c) => c.id === filters.card);
-  const bookTitle = `Lista – ${filters.month === "all" ? "Lahat" : MONTHS[+filters.month.slice(5) - 1]}${selected ? ` · ${selected.name || selected.bank}` : ""}`;
+  const categoryTotalsForMonth = useMemo(
+    () => categoryTotals(paLista.expenses, tallyMonth, filters.card),
+    [paLista.expenses, tallyMonth, filters.card],
+  );
+  const selectedCard = paLista.cards.find((card) => card.id === filters.card);
+  const bookTitle = `Lista – ${filters.month === "all" ? "Lahat" : MONTHS[+filters.month.slice(5) - 1]}${selectedCard ? ` · ${selectedCard.name || selectedCard.bank}` : ""}`;
 
-  const needDb = () => {
+  /** Notifies the user when database-backed actions are unavailable and returns that status. */
+  const isDatabaseUnavailable = () => {
     if (connected) return false;
     toast("I-connect muna ang Neon database.");
     return true;
   };
 
-  const report = (err: unknown) => toast(err instanceof Error ? err.message : String(err), 6000);
+  /** Displays an operation error through the dashboard toast notification. */
+  const reportError = (error: unknown) => toast(error instanceof Error ? error.message : String(error), 6000);
 
+  /** Confirms and marks every expense on a card as paid, then reports the result. */
   async function markPaid(card: Card) {
-    const { balance } = cardStats(card, pl.expenses);
+    const { balance } = cardStats(card, paLista.expenses);
     if (!(await confirm(`Markahang bayad na ang lahat ng ${peso(balance, true)} sa ${cardLabel(card)}? Magiging “Paid” ang bawat linya.`, "Bayad na"))) return;
     try {
-      await pl.markPaid(card.id);
+      await paLista.markPaid(card.id);
       toast(`Ayos! Bayad na lahat sa ${cardLabel(card)}.`);
-    } catch (err) {
-      report(err);
+    } catch (error) {
+      reportError(error);
     }
   }
 
-  async function deleteExpense(e: Expense) {
-    setExpenseDlg({ open: false, expense: null });
-    if (!(await confirm(`Burahin ang “${e.merchant}” (${peso(e.amount, true)})? Hindi na ito maibabalik.`, "Burahin"))) return;
+  /** Closes the editor, confirms deletion, and removes one expense from storage. */
+  async function deleteExpense(expense: Expense) {
+    setExpenseDialogState({ open: false, expense: null });
+    if (!(await confirm(`Burahin ang “${expense.merchant}” (${peso(expense.amount, true)})? Hindi na ito maibabalik.`, "Burahin"))) return;
     try {
-      await pl.deleteExpense(e.id);
+      await paLista.deleteExpense(expense.id);
       toast("Nabura na.");
-    } catch (err) {
-      report(err);
+    } catch (error) {
+      reportError(error);
     }
   }
 
-  async function deleteCard(c: Card) {
-    setCardDlg({ open: false, card: null });
-    const n = pl.expenses.filter((e) => e.cardId === c.id).length;
-    const extra = n ? ` Mananatili ang ${n} linyang gastos nito pero lalabas na “Walang card”.` : "";
-    if (!(await confirm(`Burahin ang ${cardLabel(c)}?${extra}`, "Burahin"))) return;
+  /** Confirms card deletion and removes the card while preserving its expenses. */
+  async function deleteCard(card: Card) {
+    setCardDialogState({ open: false, card: null });
+    const relatedExpensesCount = paLista.expenses.filter((expense) => expense.cardId === card.id).length;
+    const extraMessage = relatedExpensesCount
+      ? ` Mananatili ang ${relatedExpensesCount} linyang gastos nito pero lalabas na “Walang card”.`
+      : "";
+    if (!(await confirm(`Burahin ang ${cardLabel(card)}?${extraMessage}`, "Burahin"))) return;
     try {
-      if (filters.card === c.id) updateFilters({ card: "all" });
-      await pl.deleteCard(c.id);
+      if (filters.card === card.id) updateFilters({ card: "all" });
+      await paLista.deleteCard(card.id);
       toast("Nabura ang card.");
-    } catch (err) {
-      report(err);
+    } catch (error) {
+      reportError(error);
     }
   }
 
   return (
     <>
       <Header
-        connection={pl.loading ? "loading" : connected ? "ok" : "error"}
+        connection={paLista.loading ? "loading" : connected ? "ok" : "error"}
         user={user}
-        statusLabel={pl.loading ? "Kinukuha ang lista…" : connected ? `${pl.expenses.length} linya · ${pl.cards.length} card` : "Hindi konektado"}
-        busy={pl.saving}
-        onRefresh={pl.refresh}
-        onUpload={() => !needDb() && setSoaDlg({ open: true, files: [] })}
-        onAdd={() => !needDb() && setExpenseDlg({ open: true, expense: null })}
+        statusLabel={paLista.loading ? "Kinukuha ang lista…" : connected ? `${paLista.expenses.length} linya · ${paLista.cards.length} card` : "Hindi konektado"}
+        isBusy={paLista.saving}
+        onRefresh={paLista.refresh}
+        onUpload={() => !isDatabaseUnavailable() && setSoaDialogState({ open: true, files: [] })}
+        onAdd={() => !isDatabaseUnavailable() && setExpenseDialogState({ open: true, expense: null })}
       />
 
-      {pl.setup && <SetupNotice setup={pl.setup} />}
+      {paLista.setup && <SetupNotice setup={paLista.setup} />}
 
-      <main className={ready || pl.loading ? "" : "opacity-60"}>
-        <Overview cards={pl.cards} expenses={pl.expenses} />
+      <main className={ready || paLista.loading ? "" : "opacity-60"}>
+        <Overview cards={paLista.cards} expenses={paLista.expenses} />
 
         <CardGrid
-          cards={pl.cards}
-          expenses={pl.expenses}
+          cards={paLista.cards}
+          expenses={paLista.expenses}
           selectedCard={filters.card}
-          onView={(c) => updateFilters(filters.card === c.id ? { card: "all" } : { card: c.id, month: "all" })}
+          onView={(card) => updateFilters(filters.card === card.id ? { card: "all" } : { card: card.id, month: "all" })}
           onMarkPaid={markPaid}
-          onEdit={(c) => setCardDlg({ open: true, card: c })}
-          onAdd={() => !needDb() && setCardDlg({ open: true, card: null })}
+          onEdit={(card) => setCardDialogState({ open: true, card })}
+          onAdd={() => !isDatabaseUnavailable() && setCardDialogState({ open: true, card: null })}
         />
 
         <section className="mx-auto mb-16 grid max-w-[1240px] grid-cols-1 items-start gap-6 px-[max(4vw,16px)] lg:grid-cols-[minmax(0,1fr)_340px]">
           <div>
             <SectionHeading title="Ang lista" />
-            <ExpenseFilters filters={filters} months={months} cards={pl.cards} onChange={updateFilters} />
+            <ExpenseFilters filters={filters} months={months} cards={paLista.cards} onChange={updateFilters} />
             <Kuwaderno
               title={bookTitle}
-              expenses={visible}
-              cards={pl.cards}
-              hasAny={pl.expenses.length > 0}
-              onSelect={(e) => setExpenseDlg({ open: true, expense: e })}
+              expenses={visibleExpenses}
+              cards={paLista.cards}
+              hasAny={paLista.expenses.length > 0}
+              onSelect={(expense) => setExpenseDialogState({ open: true, expense })}
             />
           </div>
           <aside className="flex flex-col gap-4 lg:mt-[86px]">
-            <UploadTile onOpen={(files) => !needDb() && setSoaDlg({ open: true, files: files ?? [] })} />
-            <CategoryTally month={tallyMonth} totals={totals} />
+            <UploadTile onOpen={(files) => !isDatabaseUnavailable() && setSoaDialogState({ open: true, files: files ?? [] })} />
+            <CategoryTally month={tallyMonth} totals={categoryTotalsForMonth} />
           </aside>
         </section>
       </main>
 
       <ExpenseFormDialog
-        open={expenseDlg.open}
-        expense={expenseDlg.expense}
-        cards={pl.cards}
-        defaultCardId={selected?.id ?? pl.cards[0]?.id ?? ""}
-        saving={pl.saving}
-        onClose={() => setExpenseDlg({ open: false, expense: null })}
-        onSave={async (e, isNew) => {
-          await pl.saveExpense(e, isNew);
-          toast(isNew ? "Nailista na!" : "Na-update na.");
+        open={expenseDialogState.open}
+        expense={expenseDialogState.expense}
+        cards={paLista.cards}
+        defaultCardId={selectedCard?.id ?? paLista.cards[0]?.id ?? ""}
+        saving={paLista.saving}
+        onClose={() => setExpenseDialogState({ open: false, expense: null })}
+        onSave={async (expenseToSave, isNewExpense) => {
+          await paLista.saveExpense(expenseToSave, isNewExpense);
+          toast(isNewExpense ? "Nailista na!" : "Na-update na.");
         }}
         onDelete={deleteExpense}
       />
 
       <CardFormDialog
-        open={cardDlg.open}
-        card={cardDlg.card}
-        saving={pl.saving}
-        onClose={() => setCardDlg({ open: false, card: null })}
-        onSave={async (c, isNew) => {
-          await pl.saveCard(c, isNew);
+        open={cardDialogState.open}
+        card={cardDialogState.card}
+        saving={paLista.saving}
+        onClose={() => setCardDialogState({ open: false, card: null })}
+        onSave={async (cardToSave, isNewCard) => {
+          await paLista.saveCard(cardToSave, isNewCard);
           toast("Na-save ang card.");
         }}
         onDelete={deleteCard}
       />
 
       <SoaUploadDialog
-        open={soaDlg.open}
-        initialFiles={soaDlg.files}
-        cards={pl.cards}
-        expenses={pl.expenses}
-        saving={pl.saving}
-        onClose={() => setSoaDlg({ open: false, files: [] })}
-        onSave={async ({ expenses, newCard }) => {
-          const r = await pl.addExpenses(expenses, newCard);
-          return r.cardId;
+        open={soaDialogState.open}
+        initialFiles={soaDialogState.files}
+        cards={paLista.cards}
+        expenses={paLista.expenses}
+        saving={paLista.saving}
+        onClose={() => setSoaDialogState({ open: false, files: [] })}
+        onSave={async ({ expenses: expensesToSave, newCard }) => {
+          const saveResult = await paLista.addExpenses(expensesToSave, newCard);
+          return saveResult.cardId;
         }}
         onSaved={(cardId, monthsAdded) => {
           updateFilters({ card: cardId ?? "all", month: monthsAdded.length === 1 ? monthsAdded[0] : "all", category: "all", query: "" });

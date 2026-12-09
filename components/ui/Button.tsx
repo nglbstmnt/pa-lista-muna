@@ -22,6 +22,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: Size;
 }
 
+/** Renders a styled native button while preserving its standard button props. */
 export function Button({ variant = "light", size = "md", className, type = "button", ...props }: ButtonProps) {
   return (
     <button
@@ -38,6 +39,7 @@ export function Button({ variant = "light", size = "md", className, type = "butt
   );
 }
 
+/** Renders an icon-only button with an accessible text label. */
 export function IconButton({ className, label, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button

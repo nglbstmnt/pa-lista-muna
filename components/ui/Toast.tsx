@@ -2,19 +2,22 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 
-type ToastFn = (message: string, ms?: number) => void;
+type ToastFn = (message: string, durationMilliseconds?: number) => void;
 const ToastContext = createContext<ToastFn>(() => {});
 
+/** Returns the toast notification function provided by ToastProvider. */
 export const useToast = () => useContext(ToastContext);
 
+/** Provides transient status messages to descendants and renders the live notification region. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toast = useCallback<ToastFn>((msg, ms = 3200) => {
-    setMessage(msg);
+  /** Displays a message and clears it after the requested duration, if positive. */
+  const toast = useCallback<ToastFn>((message, durationMilliseconds = 3200) => {
+    setMessage(message);
     if (timer.current) clearTimeout(timer.current);
-    if (ms > 0) timer.current = setTimeout(() => setMessage(null), ms);
+    if (durationMilliseconds > 0) timer.current = setTimeout(() => setMessage(null), durationMilliseconds);
   }, []);
 
   return (

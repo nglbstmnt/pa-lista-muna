@@ -4,36 +4,37 @@ import { cardLabel, cardStats } from "@/lib/money";
 import type { Card, Expense } from "@/lib/types";
 import { StatTile } from "./StatTile";
 
+/** Summarizes unpaid balance, current-month spending, and the next card due date. */
 export function Overview({ cards, expenses }: { cards: Card[]; expenses: Expense[] }) {
-  const unpaid = expenses.filter((e) => e.status !== "Paid");
-  const total = unpaid.reduce((a, e) => a + e.amount, 0);
+  const unpaidExpenses = expenses.filter((expense) => expense.status !== "Paid");
+  const totalUnpaidBalance = unpaidExpenses.reduce((sum, expense) => sum + expense.amount, 0);
 
-  const mk = monthKey(today());
-  const thisMonth = expenses.filter((e) => e.date.startsWith(mk) && e.amount > 0);
+  const currentMonthKey = monthKey(today());
+  const currentMonthExpenses = expenses.filter((expense) => expense.date.startsWith(currentMonthKey) && expense.amount > 0);
 
-  const next = cards
-    .map((c) => ({ c, st: cardStats(c, expenses) }))
-    .filter((x) => x.st.due && x.st.balance > 0)
-    .sort((a, b) => a.st.due!.getTime() - b.st.due!.getTime())[0];
+  const nextDueCard = cards
+    .map((card) => ({ card, stats: cardStats(card, expenses) }))
+    .filter(({ stats }) => stats.due && stats.balance > 0)
+    .sort((firstCard, secondCard) => firstCard.stats.due!.getTime() - secondCard.stats.due!.getTime())[0];
 
   return (
     <section aria-label="Buod" className="mx-auto mt-7 grid max-w-[1240px] grid-cols-1 gap-4 px-[max(4vw,16px)] md:grid-cols-3">
       <StatTile
         label="Kabuuang utang sa lahat ng card"
-        value={peso(total)}
-        sub={unpaid.length ? `${unpaid.length} linyang hindi pa bayad` : "Wala kang utang. Ang galing!"}
+        value={peso(totalUnpaidBalance)}
+        sub={unpaidExpenses.length ? `${unpaidExpenses.length} linyang hindi pa bayad` : "Wala kang utang. Ang galing!"}
       />
       <StatTile
         label="Nagastos ngayong buwan"
-        value={peso(thisMonth.reduce((a, e) => a + e.amount, 0))}
-        sub={`${thisMonth.length} swipe ngayong ${MONTHS[today().getMonth()]}`}
+        value={peso(currentMonthExpenses.reduce((sum, expense) => sum + expense.amount, 0))}
+        sub={`${currentMonthExpenses.length} swipe ngayong ${MONTHS[today().getMonth()]}`}
       />
-      {next ? (
+      {nextDueCard ? (
         <StatTile
           label="Susunod na due"
-          value={`${MONTHS_SHORT[next.st.due!.getMonth()]} ${next.st.due!.getDate()}`}
-          sub={`${cardLabel(next.c)} · ${peso(next.st.balance)} · ${next.st.daysToDue === 0 ? "ngayon na" : `${next.st.daysToDue} araw pa`}`}
-          warn={(next.st.daysToDue ?? 99) <= 5}
+          value={`${MONTHS_SHORT[nextDueCard.stats.due!.getMonth()]} ${nextDueCard.stats.due!.getDate()}`}
+          sub={`${cardLabel(nextDueCard.card)} · ${peso(nextDueCard.stats.balance)} · ${nextDueCard.stats.daysToDue === 0 ? "ngayon na" : `${nextDueCard.stats.daysToDue} araw pa`}`}
+          warn={(nextDueCard.stats.daysToDue ?? 99) <= 5}
         />
       ) : (
         <StatTile label="Susunod na due" value="—" sub={cards.length ? "Walang hinahabol na due" : "Magdagdag ng card para makita ang due"} />

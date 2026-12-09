@@ -3,29 +3,29 @@ import { fail, ok, readJson, requireUser } from "@/lib/route-utils";
 import { cleanCard } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
-type Ctx = { params: Promise<{ id: string }> };
+type RouteContext = { params: Promise<{ id: string }> };
 
-export async function PUT(req: Request, { params }: Ctx) {
+export async function PUT(request: Request, { params }: RouteContext) {
   const user = await requireUser();
   if ("response" in user) return user.response;
   try {
-    const { id } = await params;
-    const card = cleanCard(await readJson(req), id);
+    const { id: cardId } = await params;
+    const card = cleanCard(await readJson(request), cardId);
     await updateCard(user.userId, card);
     return ok({ card });
-  } catch (err) {
-    return fail(err);
+  } catch (error) {
+    return fail(error);
   }
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(_request: Request, { params }: RouteContext) {
   const user = await requireUser();
   if ("response" in user) return user.response;
   try {
-    const { id } = await params;
-    await deleteCard(user.userId, id);
+    const { id: cardId } = await params;
+    await deleteCard(user.userId, cardId);
     return ok({ ok: true });
-  } catch (err) {
-    return fail(err);
+  } catch (error) {
+    return fail(error);
   }
 }

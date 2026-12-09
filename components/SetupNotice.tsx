@@ -1,8 +1,9 @@
 import type { SetupState } from "@/hooks/usePaLista";
 
+/** Renders inline code formatting for setup commands and environment variable names. */
 const Code = ({ children }: { children: string }) => <code className="rounded bg-kraft px-1.5 py-0.5 text-sm break-all">{children}</code>;
 
-/** Shown when the Neon database isn't configured or can't be reached. */
+/** Explains database setup or connection errors when the dashboard cannot load data. */
 export function SetupNotice({ setup }: { setup: SetupState }) {
   const unreachable = !!setup.error;
   return (

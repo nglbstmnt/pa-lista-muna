@@ -12,101 +12,109 @@ interface Props {
   card: Card | null; // null = new
   saving: boolean;
   onClose: () => void;
-  onSave: (c: Card, isNew: boolean) => Promise<void>;
-  onDelete: (c: Card) => void;
+  onSave: (cardToSave: Card, isNewCard: boolean) => Promise<void>;
+  onDelete: (cardToDelete: Card) => void;
 }
 
-type FormState = Record<"name" | "bank" | "last4" | "limit" | "statementDay" | "dueDay" | "notes", string>;
+type CardFormValues = Record<"name" | "bank" | "last4" | "limit" | "statementDay" | "dueDay" | "notes", string>;
 
-const toForm = (c: Card | null): FormState => ({
-  name: c?.name ?? "",
-  bank: c?.bank ?? "",
-  last4: c?.last4 ?? "",
-  limit: c?.limit ? String(c.limit) : "",
-  statementDay: c?.statementDay ? String(c.statementDay) : "",
-  dueDay: c?.dueDay ? String(c.dueDay) : "",
-  notes: c?.notes ?? "",
+/** Builds editable string values from a card, or blank defaults for a new card form. */
+const createFormValues = (card: Card | null): CardFormValues => ({
+  name: card?.name ?? "",
+  bank: card?.bank ?? "",
+  last4: card?.last4 ?? "",
+  limit: card?.limit ? String(card.limit) : "",
+  statementDay: card?.statementDay ? String(card.statementDay) : "",
+  dueDay: card?.dueDay ? String(card.dueDay) : "",
+  notes: card?.notes ?? "",
 });
 
-export function CardFormDialog({ open, card, saving, onClose, onSave, onDelete }: Props) {
-  const [f, setF] = useState<FormState>(toForm(null));
-  const [error, setError] = useState("");
+/** Renders the card editor and submits validated card data through its parent callbacks. */
+export function CardFormDialog({ open: isOpen, card, saving: isSaving, onClose, onSave, onDelete }: Props) {
+  const [formValues, setFormValues] = useState<CardFormValues>(createFormValues(null));
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if (open) {
-      setF(toForm(card));
-      setError("");
+    if (isOpen) {
+      setFormValues(createFormValues(card));
+      setErrorMessage("");
     }
-  }, [open, card]);
+  }, [isOpen, card]);
 
-  const bind = (k: keyof FormState) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value })) });
+  /** Returns controlled input props for one form field, used by the card editor inputs. */
+  const getFormFieldProps = (fieldName: keyof CardFormValues) => ({
+    value: formValues[fieldName],
+    onChange: (changeEvent: { target: { value: string } }) =>
+      setFormValues((currentFormValues) => ({ ...currentFormValues, [fieldName]: changeEvent.target.value })),
+  });
 
-  async function submit(ev: FormEvent) {
-    ev.preventDefault();
-    if (!f.name.trim()) return setError("Lagyan ng pangalan ang card.");
-    const next: Card = {
+  /** Validates and saves the card, showing an error in the dialog if saving fails. */
+  async function handleSubmit(submitEvent: FormEvent) {
+    submitEvent.preventDefault();
+    if (!formValues.name.trim()) return setErrorMessage("Lagyan ng pangalan ang card.");
+    const cardToSave: Card = {
       id: card?.id || newId("c_"),
-      name: f.name.trim(),
-      bank: f.bank.trim(),
-      last4: f.last4.replace(/\D/g, "").slice(-4),
-      limit: parseFloat(f.limit) || 0,
-      statementDay: parseInt(f.statementDay) || 0,
-      dueDay: parseInt(f.dueDay) || 0,
-      notes: f.notes.trim(),
+      name: formValues.name.trim(),
+      bank: formValues.bank.trim(),
+      last4: formValues.last4.replace(/\D/g, "").slice(-4),
+      limit: parseFloat(formValues.limit) || 0,
+      statementDay: parseInt(formValues.statementDay) || 0,
+      dueDay: parseInt(formValues.dueDay) || 0,
+      notes: formValues.notes.trim(),
     };
     try {
-      await onSave(next, !card);
+      await onSave(cardToSave, !card);
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch (caughtError) {
+      setErrorMessage(caughtError instanceof Error ? caughtError.message : String(caughtError));
     }
   }
 
   return (
     <Dialog
-      open={open}
+      open={isOpen}
       onClose={onClose}
       title={card ? "I-edit ang card" : "Bagong card"}
       footer={
         <>
           {card ? (
-            <Button variant="danger" onClick={() => onDelete(card)} disabled={saving}>
+            <Button variant="danger" onClick={() => onDelete(card)} disabled={isSaving}>
               Burahin ang card
             </Button>
           ) : (
             <span />
           )}
-          <Button variant="dark" type="submit" form="card-form" disabled={saving}>
-            {saving ? "Sine-save…" : "I-save"}
+          <Button variant="dark" type="submit" form="card-form" disabled={isSaving}>
+            {isSaving ? "Sine-save…" : "I-save"}
           </Button>
         </>
       }
     >
-      <form id="card-form" onSubmit={submit} className="flex flex-col gap-3.5">
+      <form id="card-form" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Pangalan ng card">
-            <Input required placeholder="hal. BPI Gold" {...bind("name")} />
+            <Input required placeholder="hal. BPI Gold" {...getFormFieldProps("name")} />
           </Field>
           <Field label="Bangko">
-            <Input placeholder="hal. BPI" {...bind("bank")} />
+            <Input placeholder="hal. BPI" {...getFormFieldProps("bank")} />
           </Field>
           <Field label="Huling 4 na digit">
-            <Input maxLength={4} inputMode="numeric" pattern="[0-9]{4}" placeholder="4821" {...bind("last4")} />
+            <Input maxLength={4} inputMode="numeric" pattern="[0-9]{4}" placeholder="4821" {...getFormFieldProps("last4")} />
           </Field>
           <Field label="Credit limit (₱)">
-            <Input type="number" step="0.01" inputMode="decimal" placeholder="50000" {...bind("limit")} />
+            <Input type="number" step="0.01" inputMode="decimal" placeholder="50000" {...getFormFieldProps("limit")} />
           </Field>
           <Field label="Statement day (1–31)">
-            <Input type="number" min={1} max={31} inputMode="numeric" {...bind("statementDay")} />
+            <Input type="number" min={1} max={31} inputMode="numeric" {...getFormFieldProps("statementDay")} />
           </Field>
           <Field label="Due day (1–31)">
-            <Input type="number" min={1} max={31} inputMode="numeric" {...bind("dueDay")} />
+            <Input type="number" min={1} max={31} inputMode="numeric" {...getFormFieldProps("dueDay")} />
           </Field>
         </div>
         <Field label="Notes">
-          <Textarea placeholder="Opsyonal" {...bind("notes")} />
+          <Textarea placeholder="Opsyonal" {...getFormFieldProps("notes")} />
         </Field>
-        <FormError>{error}</FormError>
+        <FormError>{errorMessage}</FormError>
       </form>
     </Dialog>
   );

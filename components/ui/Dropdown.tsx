@@ -25,7 +25,7 @@ interface DropdownProps {
 
 const PANEL_MAX = 300;
 
-/** Red tick from the PaLista mark, shown beside the chosen option. */
+/** Returns the selected-option tick icon used in the dropdown list. */
 function Tick() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
@@ -34,6 +34,7 @@ function Tick() {
   );
 }
 
+/** Returns the dropdown's direction-aware chevron icon. */
 function Chevron({ open }: { open: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className={cn("flex-none transition-transform", open && "rotate-180")}>
@@ -43,156 +44,169 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 /**
- * Custom select styled like the moodboard: when open, a kuwaderno page (ruled blue lines,
- * red margin) with an ink border and a hard sign-board shadow. The chosen line is bold with a
- * red tick; the line under the pointer/keyboard is yellow. Keyboard: arrows, Home/End,
- * Enter/Space, Esc, type to jump.
+ * Renders an accessible custom select with keyboard navigation and a positioned option list;
+ * used wherever the app needs a styled single-choice control.
  */
 export function Dropdown({ value, options, onChange, ariaLabel, id, placeholder = "Pumili…", className, size = "md", disabled }: DropdownProps) {
   const autoId = useId();
   const listId = `${id ?? autoId}-list`;
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; up: boolean } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const typed = useRef({ text: "", at: 0 });
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeOptionIndex, setActiveOptionIndex] = useState(0);
+  const [listPosition, setListPosition] = useState<{ top: number; left: number; width: number; up: boolean } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const typedSearchRef = useRef({ text: "", lastTypedAt: 0 });
 
-  const selectedIndex = options.findIndex((o) => o.value === value);
+  const selectedIndex = options.findIndex((option) => option.value === value);
   const selected = options[selectedIndex];
 
-  const place = useCallback(() => {
-    const r = button.current?.getBoundingClientRect();
-    if (!r) return;
-    const below = window.innerHeight - r.bottom;
-    const up = below < Math.min(PANEL_MAX, options.length * 46 + 16) && r.top > below;
-    setPos({ top: up ? r.top - 8 : r.bottom + 8, left: r.left, width: Math.max(r.width, 220), up });
+  /** Calculates and stores the option panel position relative to its trigger button. */
+  const updateListPosition = useCallback(() => {
+    const buttonBounds = buttonRef.current?.getBoundingClientRect();
+    if (!buttonBounds) return;
+    const spaceBelowButton = window.innerHeight - buttonBounds.bottom;
+    const shouldOpenUp =
+      spaceBelowButton < Math.min(PANEL_MAX, options.length * 46 + 16) && buttonBounds.top > spaceBelowButton;
+    setListPosition({
+      top: shouldOpenUp ? buttonBounds.top - 8 : buttonBounds.bottom + 8,
+      left: buttonBounds.left,
+      width: Math.max(buttonBounds.width, 220),
+      up: shouldOpenUp,
+    });
   }, [options.length]);
 
+  /** Opens the option list and focuses its current selection. */
   const openList = () => {
     if (disabled) return;
-    setActive(selectedIndex >= 0 ? selectedIndex : 0);
-    place();
-    setOpen(true);
+    setActiveOptionIndex(selectedIndex >= 0 ? selectedIndex : 0);
+    updateListPosition();
+    setIsOpen(true);
   };
 
+  /** Closes the option list and optionally returns keyboard focus to its trigger. */
   const close = (focusButton = true) => {
-    setOpen(false);
-    if (focusButton) button.current?.focus();
+    setIsOpen(false);
+    if (focusButton) buttonRef.current?.focus();
   };
 
-  const choose = (i: number) => {
-    const o = options[i];
-    if (o) onChange(o.value);
+  /** Selects an option, notifies the parent, and closes the list. */
+  const choose = (optionIndex: number) => {
+    const option = options[optionIndex];
+    if (option) onChange(option.value);
     close();
   };
 
   // Keep the panel attached to the button while open; close when clicking elsewhere.
   useLayoutEffect(() => {
-    if (!open) return;
-    place();
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!button.current?.contains(t) && !list.current?.contains(t)) close(false);
+    if (!isOpen) return;
+    updateListPosition();
+    /** Closes the list when a mouse press occurs outside the trigger and panel. */
+    const handleMouseDown = (mouseEvent: MouseEvent) => {
+      const eventTarget = mouseEvent.target as Node;
+      if (!buttonRef.current?.contains(eventTarget) && !listRef.current?.contains(eventTarget)) close(false);
     };
-    const onMove = (e: Event) => {
-      if (list.current?.contains(e.target as Node)) return;
-      place();
+    /** Repositions the open panel after viewport movement outside the panel itself. */
+    const handlePositionChange = (event: Event) => {
+      if (listRef.current?.contains(event.target as Node)) return;
+      updateListPosition();
     };
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("resize", onMove);
-    window.addEventListener("scroll", onMove, true);
+    document.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("resize", handlePositionChange);
+    window.addEventListener("scroll", handlePositionChange, true);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("resize", onMove);
-      window.removeEventListener("scroll", onMove, true);
+      document.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("resize", handlePositionChange);
+      window.removeEventListener("scroll", handlePositionChange, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, place]);
+  }, [isOpen, updateListPosition]);
 
   // Scroll the active option into view.
   useEffect(() => {
-    if (!open) return;
-    list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
+    if (!isOpen) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${activeOptionIndex}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, activeOptionIndex]);
 
-  const onKey = (e: KeyboardEvent) => {
-    if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
-        e.preventDefault();
+  /** Supports opening, navigating, selecting, and closing options from the keyboard. */
+  const handleKeyDown = (keyboardEvent: KeyboardEvent) => {
+    if (!isOpen) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(keyboardEvent.key)) {
+        keyboardEvent.preventDefault();
         openList();
       }
       return;
     }
-    if (e.key === "Escape" || e.key === "Tab") {
-      if (e.key === "Escape") e.preventDefault();
-      close(e.key === "Escape");
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((i) => Math.min(options.length - 1, i + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((i) => Math.max(0, i - 1));
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      setActive(0);
-    } else if (e.key === "End") {
-      e.preventDefault();
-      setActive(options.length - 1);
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      choose(active);
-    } else if (e.key.length === 1 && /\S/.test(e.key)) {
+    if (keyboardEvent.key === "Escape" || keyboardEvent.key === "Tab") {
+      if (keyboardEvent.key === "Escape") keyboardEvent.preventDefault();
+      close(keyboardEvent.key === "Escape");
+    } else if (keyboardEvent.key === "ArrowDown") {
+      keyboardEvent.preventDefault();
+      setActiveOptionIndex((activeIndex) => Math.min(options.length - 1, activeIndex + 1));
+    } else if (keyboardEvent.key === "ArrowUp") {
+      keyboardEvent.preventDefault();
+      setActiveOptionIndex((activeIndex) => Math.max(0, activeIndex - 1));
+    } else if (keyboardEvent.key === "Home") {
+      keyboardEvent.preventDefault();
+      setActiveOptionIndex(0);
+    } else if (keyboardEvent.key === "End") {
+      keyboardEvent.preventDefault();
+      setActiveOptionIndex(options.length - 1);
+    } else if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+      keyboardEvent.preventDefault();
+      choose(activeOptionIndex);
+    } else if (keyboardEvent.key.length === 1 && /\S/.test(keyboardEvent.key)) {
       // Type-ahead: jump to the first option starting with the typed letters.
-      const now = Date.now();
-      const t = typed.current;
-      t.text = now - t.at > 700 ? e.key.toLowerCase() : t.text + e.key.toLowerCase();
-      t.at = now;
-      const i = options.findIndex((o) => o.label.toLowerCase().startsWith(t.text));
-      if (i >= 0) setActive(i);
+      const currentTime = Date.now();
+      const typedSearch = typedSearchRef.current;
+      typedSearch.text = currentTime - typedSearch.lastTypedAt > 700
+        ? keyboardEvent.key.toLowerCase()
+        : typedSearch.text + keyboardEvent.key.toLowerCase();
+      typedSearch.lastTypedAt = currentTime;
+      const matchingOptionIndex = options.findIndex((option) => option.label.toLowerCase().startsWith(typedSearch.text));
+      if (matchingOptionIndex >= 0) setActiveOptionIndex(matchingOptionIndex);
     }
   };
 
   return (
     <>
       <button
-        ref={button}
+        ref={buttonRef}
         id={id}
         type="button"
         role="combobox"
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         aria-controls={listId}
-        aria-activedescendant={open ? `${listId}-${active}` : undefined}
+        aria-activedescendant={isOpen ? `${listId}-${activeOptionIndex}` : undefined}
         aria-label={ariaLabel}
         disabled={disabled}
-        onClick={() => (open ? close() : openList())}
-        onKeyDown={onKey}
+        onClick={() => (isOpen ? close() : openList())}
+        onKeyDown={handleKeyDown}
         className={cn(
           "inline-flex w-full items-center justify-between gap-2 rounded-xl border-[1.5px] border-tinta bg-white px-3 text-left text-tinta transition",
           size === "md" ? "min-h-11 text-base" : "min-h-10 text-[15px]",
-          open ? "bg-tindahan/25 shadow-[3px_3px_0_#1A1714]" : "hover:bg-kraft/60",
+          isOpen ? "bg-tindahan/25 shadow-[3px_3px_0_#1A1714]" : "hover:bg-kraft/60",
           "disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
       >
         <span className={cn("min-w-0 truncate", !selected && "text-muted")}>{selected ? selected.label : placeholder}</span>
-        <Chevron open={open} />
+        <Chevron open={isOpen} />
       </button>
 
-      {open && pos && (
+      {isOpen && listPosition && (
         <ul
-          ref={list}
+          ref={listRef}
           id={listId}
           role="listbox"
           aria-label={ariaLabel}
           tabIndex={-1}
           style={{
             position: "fixed",
-            left: Math.min(pos.left, window.innerWidth - pos.width - 8),
-            width: pos.width,
+            left: Math.min(listPosition.left, window.innerWidth - listPosition.width - 8),
+            width: listPosition.width,
             maxHeight: PANEL_MAX,
-            ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }),
+            ...(listPosition.up ? { bottom: window.innerHeight - listPosition.top } : { top: listPosition.top }),
             // Red notebook margin, drawn as a background so it stays put while the list scrolls.
             backgroundImage: "linear-gradient(to right, transparent 45px, #E8A396 45px, #E8A396 47px, transparent 47px)",
           }}
@@ -201,19 +215,19 @@ export function Dropdown({ value, options, onChange, ariaLabel, id, placeholder 
             "motion-safe:animate-[dropdown-in_120ms_ease-out]",
           )}
         >
-          {options.map((o, i) => {
-            const isSelected = o.value === value;
-            const isActive = i === active;
+          {options.map((option, optionIndex) => {
+            const isSelected = option.value === value;
+            const isActive = optionIndex === activeOptionIndex;
             return (
               <li
-                key={o.value}
-                id={`${listId}-${i}`}
-                data-index={i}
+                key={option.value}
+                id={`${listId}-${optionIndex}`}
+                data-index={optionIndex}
                 role="option"
                 aria-selected={isSelected}
-                onMouseEnter={() => setActive(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose(i)}
+                onMouseEnter={() => setActiveOptionIndex(optionIndex)}
+                onMouseDown={(mouseEvent) => mouseEvent.preventDefault()}
+                onClick={() => choose(optionIndex)}
                 className={cn(
                   "relative flex min-h-11 cursor-pointer items-center gap-2 border-b border-ruled py-2 pr-3 pl-[58px] last:border-b-0",
                   isActive && "bg-tindahan/30",
@@ -221,8 +235,8 @@ export function Dropdown({ value, options, onChange, ariaLabel, id, placeholder 
               >
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2">{isSelected && <Tick />}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate", isSelected ? "font-semibold" : "font-medium")}>{o.label}</span>
-                  {o.hint && <span className="block truncate text-[13px] text-muted">{o.hint}</span>}
+                  <span className={cn("block truncate", isSelected ? "font-semibold" : "font-medium")}>{option.label}</span>
+                  {option.hint && <span className="block truncate text-[13px] text-muted">{option.hint}</span>}
                 </span>
               </li>
             );

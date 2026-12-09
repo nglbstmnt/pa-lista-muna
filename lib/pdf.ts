@@ -9,41 +9,53 @@ export class PdfPasswordError extends Error {
 }
 
 async function pdfjs() {
-  const lib = await import("pdfjs-dist");
-  lib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-  return lib;
+  const pdfLibrary = await import("pdfjs-dist");
+  pdfLibrary.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  return pdfLibrary;
 }
 
-export async function openPdf(buffer: ArrayBuffer, password?: string): Promise<PDFDocumentProxy> {
-  const lib = await pdfjs();
+export async function openPdf(pdfBuffer: ArrayBuffer, password?: string): Promise<PDFDocumentProxy> {
+  const pdfLibrary = await pdfjs();
   try {
     // pdf.js detaches the buffer it is given, so always pass a copy.
-    return await lib.getDocument({ data: new Uint8Array(buffer.slice(0)), password: password || undefined }).promise;
-  } catch (err) {
-    const e = err as { name?: string; code?: number };
-    if (e?.name === "PasswordException") throw new PdfPasswordError(e.code === 2);
-    throw err;
+    return await pdfLibrary.getDocument({ data: new Uint8Array(pdfBuffer.slice(0)), password: password || undefined }).promise;
+  } catch (caughtError) {
+    const pdfError = caughtError as { name?: string; code?: number };
+    if (pdfError?.name === "PasswordException") throw new PdfPasswordError(pdfError.code === 2);
+    throw caughtError;
   }
 }
 
 /** Rebuilds visual lines from positioned text items, page by page. */
-export async function pdfToText(pdf: PDFDocumentProxy, onPage?: (n: number, total: number) => void): Promise<string[]> {
+export async function pdfToText(
+  pdf: PDFDocumentProxy,
+  onPage?: (pageNumber: number, totalPages: number) => void,
+): Promise<string[]> {
   const pages: string[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    onPage?.(i, pdf.numPages);
-    const page = await pdf.getPage(i);
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    onPage?.(pageNumber, pdf.numPages);
+    const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
-    const rows: { y: number; items: { x: number; s: string }[] }[] = [];
+    const rows: { yPosition: number; items: { xPosition: number; text: string }[] }[] = [];
     for (const item of content.items) {
       if (!("str" in item) || !item.str.trim()) continue;
-      const x = item.transform[4] as number;
-      const y = item.transform[5] as number;
-      let row = rows.find((r) => Math.abs(r.y - y) <= 3);
-      if (!row) rows.push((row = { y, items: [] }));
-      row.items.push({ x, s: item.str.trim() });
+      const xPosition = item.transform[4] as number;
+      const yPosition = item.transform[5] as number;
+      let textRow = rows.find((row) => Math.abs(row.yPosition - yPosition) <= 3);
+      if (!textRow) rows.push((textRow = { yPosition, items: [] }));
+      textRow.items.push({ xPosition, text: item.str.trim() });
     }
-    rows.sort((a, b) => b.y - a.y);
-    pages.push(rows.map((r) => r.items.sort((a, b) => a.x - b.x).map((t) => t.s).join("   ")).join("\n"));
+    rows.sort((firstRow, secondRow) => secondRow.yPosition - firstRow.yPosition);
+    pages.push(
+      rows
+        .map((row) =>
+          row.items
+            .sort((firstItem, secondItem) => firstItem.xPosition - secondItem.xPosition)
+            .map((textItem) => textItem.text)
+            .join("   "),
+        )
+        .join("\n"),
+    );
   }
   return pages;
 }

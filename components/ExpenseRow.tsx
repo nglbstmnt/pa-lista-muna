@@ -3,7 +3,7 @@ import { peso, shortDate } from "@/lib/format";
 import { cardLabel } from "@/lib/money";
 import type { Card, Expense } from "@/lib/types";
 
-/** One line in the kuwaderno. Paid lines are struck through, like a settled lista. */
+/** Returns one selectable expense row for Kuwaderno, styling paid expenses as settled. */
 export function ExpenseRow({ expense, card, onClick }: { expense: Expense; card?: Card; onClick: () => void }) {
   const paid = expense.status === "Paid";
   return (

@@ -3,14 +3,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authConfigured, getAuth } from "@/lib/auth/server";
 
-type Guard = (req: NextRequest) => Promise<Response> | Response;
+type Guard = (request: NextRequest) => Promise<Response> | Response;
 let guard: Guard | null = null;
 
-export default function proxy(req: NextRequest) {
+export default function proxy(request: NextRequest) {
   // Without the sign-in settings, let pages through; they show what's missing.
   if (!authConfigured()) return NextResponse.next();
   if (!guard) guard = getAuth().middleware({ loginUrl: "/login" }) as Guard;
-  return guard(req);
+  return guard(request);
 }
 
 export const config = {

@@ -26,9 +26,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
 
         <div className="kuwaderno mt-7 overflow-hidden rounded-2xl border-[1.5px] border-tinta">
-          {["Lahat ng card mo, isang lista", "I-upload ang SOA, ako na ang bahala", "Malalaman mo agad kung malapit na ang due"].map((t) => (
-            <p key={t} className="flex h-11 items-center border-b border-ruled pr-4 pl-[62px] font-hand text-[22px] last:border-b-0">
-              {t}
+          {["Lahat ng card mo, isang lista", "I-upload ang SOA, ako na ang bahala", "Malalaman mo agad kung malapit na ang due"].map((featureDescription) => (
+            <p key={featureDescription} className="flex h-11 items-center border-b border-ruled pr-4 pl-[62px] font-hand text-[22px] last:border-b-0">
+              {featureDescription}
             </p>
           ))}
         </div>

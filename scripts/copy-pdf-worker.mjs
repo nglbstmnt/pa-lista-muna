@@ -3,13 +3,13 @@ import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const src = join(root, "node_modules", "pdfjs-dist", "build", "pdf.worker.min.mjs");
-const dest = join(root, "public", "pdf.worker.min.mjs");
+const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sourceWorkerPath = join(projectRoot, "node_modules", "pdfjs-dist", "build", "pdf.worker.min.mjs");
+const destinationWorkerPath = join(projectRoot, "public", "pdf.worker.min.mjs");
 
-if (existsSync(src)) {
-  mkdirSync(dirname(dest), { recursive: true });
-  copyFileSync(src, dest);
+if (existsSync(sourceWorkerPath)) {
+  mkdirSync(dirname(destinationWorkerPath), { recursive: true });
+  copyFileSync(sourceWorkerPath, destinationWorkerPath);
   console.log("PaLista: copied pdf.js worker to public/");
 } else {
   console.warn("PaLista: pdfjs-dist not found; PDF upload will not work until it is installed.");

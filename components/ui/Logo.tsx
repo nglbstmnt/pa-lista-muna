@@ -1,4 +1,4 @@
-/** The PaLista mark: a kuwaderno page with three lines and a red tick. */
+/** Returns the scalable PaLista logo mark used in the app header. */
 export function LogoMark({ size = 52 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
